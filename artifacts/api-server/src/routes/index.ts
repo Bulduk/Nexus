@@ -6,6 +6,9 @@ import agentsRouter from "./agents";
 import signalsRouter from "./signals";
 import tradeRouter from "./trade";
 import adminRouter from "./admin";
+import intentRouter from "./intent";
+import riskRouter from "./risk";
+import ledgerRouter from "./ledger";
 
 const router: IRouter = Router();
 
@@ -16,5 +19,8 @@ router.use(agentsRouter);
 router.use(signalsRouter);
 router.use(tradeRouter);
 router.use(adminRouter);
+router.use(intentRouter);
+router.use(riskRouter);
+router.use(ledgerRouter);
 
 export default router;

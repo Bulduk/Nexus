@@ -31,12 +31,18 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - **api-server** (`artifacts/api-server`) — Express 5 backend at `/api`. Routes:
   - `/api/markets/{ticker,ohlcv,orderbook}` — public market data via CCXT
   - `/api/chat` — Anthropic Claude (`claude-sonnet-4-6`) via Replit AI integration
-  - `/api/agents/*`, `/api/signals/stream` (SSE), `/api/trade/*`, `/api/system/status`
-- **dataclaw** (`artifacts/dataclaw`) — React + Vite + Tailwind v4 trading dashboard ("Nexus O.S."). Calls `/api/*` root-relative through the proxy. State persisted in `localStorage` via zustand.
+  - `/api/signals/stream` (SSE) + `/api/signals/snapshot?symbol=...` — multi-factor signal engine with `DecisionTrace` (RSI/EMA/MACD/ATR/orderflow → grade A–D + confluence 0–5)
+  - `/api/risk/{profile,status,arm,kill,equity-snapshot}` — server-persisted `RiskProfile` (`data/risk-profile.json`) with kill-switch and live-arm toggles
+  - `/api/intent/{evaluate,submit,close,flatten-all}` — full Intent → PolicyGuard (11 hard checks) → ccxt order with idempotent `clientOrderId` → JSONL ledger pipeline
+  - `/api/ledger` + `/api/ledger/positions` — append-only audit trail (`data/ledger.jsonl`) and server-side open positions (`data/positions.json`)
+  - `/api/agents/*`, legacy `/api/trade/*`, `/api/system/status`
+- **dataclaw** (`artifacts/dataclaw`) — React + Vite + Tailwind v4 trading dashboard ("Nexus O.S."). Bottom nav: Control / Signals / Agents / Exec / Sim / Vault. The **Exec** tab (`PortfolioPanel`) has inner tabs: Live (risk sliders + ARM/KILL + Intent submitter with PolicyGuard preview + server-side open positions), Paper (legacy in-browser sim), Ledger (filterable audit trail). Calls `/api/*` root-relative through the proxy. State persisted in `localStorage` via zustand.
 
 ## Trading + AI Integration Notes
 
-- **Public market data**: CCXT with KuCoin by default (Binance.com is geo-blocked from Replit IPs with HTTP 451). Override with `PUBLIC_EXCHANGE` env var (any ccxt id, e.g. `okx`, `coinbase`, `kraken`).
-- **Live trading**: disabled unless both `BINANCE_API_KEY` and `BINANCE_API_SECRET` are present as Replit secrets. Default mode is paper/SIM. Live order endpoint also requires `confirm: true` in the request body.
+- **Public market data**: CCXT with KuCoin by default (Binance.com is geo-blocked from Replit IPs with HTTP 451). Override with `PUBLIC_EXCHANGE` env var (any ccxt id, e.g. `okx`, `coinbase`, `kraken`). KuCoin orderbook depth is auto-snapped to 20 / 100 (its only allowed buckets).
+- **Live trading (real money)**: disabled unless `{EXCHANGE}_API_KEY` and `{EXCHANGE}_API_SECRET` (and `{EXCHANGE}_API_PASSPHRASE` for `okx`/`kucoin`) secrets exist for one of `binance`, `bybit`, `okx`, `kucoin`, `kraken`. Submitting `mode:"live"` additionally requires `liveTradingArmed=true` in the persisted risk profile. Order is placed via ccxt `createOrder` with `clientOrderId = intentId` for exchange-side idempotency, after a `loadMarkets()` preflight that snaps qty to amount precision and rejects below-minimum lots.
+- **PolicyGuard (server-enforced)**: every `/intent/submit` runs 11 checks — kill_switch, live_armed (only for `mode:"live"`), idempotency (intent_id dedupe 5min window), confidence_floor (split core vs external), leverage_ceiling, position_size_cap, gross_exposure, open_positions_cap, volatility_circuit (max ATR%), cooldown (per-symbol seconds), daily_loss_limit, max_drawdown, intent_ttl. Any failed check → `order_rejected` ledger entry, no exchange call. Position sizing is quarter-Kelly (`min(0.25 × confidence_edge, max_position_usd)`) scaled down further when ATR% is high.
 - **AI**: uses the Anthropic AI integration (env `AI_INTEGRATIONS_ANTHROPIC_BASE_URL`, `AI_INTEGRATIONS_ANTHROPIC_API_KEY`). Model `claude-sonnet-4-6`. No own key required.
 - **api-server build**: `ccxt` and `@anthropic-ai/sdk` are externalized in `artifacts/api-server/build.mjs` (ccxt has many optional drivers that should not be bundled).
+- **Persistence**: `artifacts/api-server/data/{risk-profile.json,ledger.jsonl,positions.json}` — survives restarts; safe to delete to factory-reset. Defaults: maxLeverage 3x, maxPositionSize $250, maxGrossExposure $1000, dailyLossLimit $100, maxDrawdown 15%, minConfidence core 70% / external 85%, cooldown 60s, maxAtrPct 4%, kill+arm both off.
