@@ -100,6 +100,8 @@ async function buildAll() {
       "puppeteer",
       "puppeteer-core",
       "electron",
+      "ccxt",
+      "@anthropic-ai/sdk",
     ],
     sourcemap: "linked",
     plugins: [

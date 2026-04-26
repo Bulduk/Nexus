@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  --color-bg: #050505;
+  --color-surface: #0a0a0c;
+  --color-border: rgba(255, 255, 255, 0.07);
+  --color-accent: #00ffb2;
+  --color-danger: #ff4d6d;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: var(--color-bg);
+  color: #ffffff;
+}
+
+body {
+  font-family: "DM Mono", "Menlo", monospace;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-mono {
+  font-family: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.font-sans {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Tailwind v4 doesn't ship a default `font-['Syne']` family lookup, so the
+ * inline class `font-['Syne']` already resolves to the Syne family loaded above. */
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Pulse-slow used by the EnterpriseHeader ticker tape. */
+@keyframes pulse-slow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+.animate-pulse-slow {
+  animation: pulse-slow 6s ease-in-out infinite;
+}
+
+/* Subtle glow used for status dots */
+@keyframes glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px currentColor);
+  }
+  50% {
+    filter: drop-shadow(0 0 10px currentColor);
+  }
+}
+
+/* Custom scrollbar styling for dark theme */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 255, 178, 0.2);
+}
+
+/* Style native selects/inputs to fit the dark theme without breaking
+ * the inline style overrides used by AdminPanel components. */
+select option {
+  background: #0a0a0c;
+  color: #ffffff;
+}
