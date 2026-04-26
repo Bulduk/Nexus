@@ -1633,7 +1633,7 @@ function NasaSection({ vault, setVault }: { vault: any, setVault: any }) {
     <div style={{display:"flex",flexDirection:"column",gap:16}}>
       <SectionTitle icon="🧠" children="NASA (Nexus Admin & Setup Agent)" badge="Vault.v1"/>
       
-      <div style={{display:"flex", gap:16, alignItems:"flex-start"}}>
+      <div className="nasa-cols" style={{display:"flex", gap:16, alignItems:"flex-start"}}>
         <Card style={{flex:1}}>
           <Label>Merkezi Konfigürasyon Kasası (Env Vault)</Label>
           <div style={{fontSize:10, color:C.muted, marginBottom:12}}>
@@ -1835,7 +1835,7 @@ export default function AdminPanel({ forceSection }: { forceSection?: string } =
   };
 
   return (
-    <div style={{height:"100%", display:"flex",flexDirection:"column"}}>
+    <div className="dataclaw-admin" style={{height:"100%", display:"flex",flexDirection:"column"}}>
 
       {/* SUPABASE REALTIME MARQUEE */}
       {liveLog.length > 0 && (

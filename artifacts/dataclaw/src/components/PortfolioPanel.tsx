@@ -35,50 +35,46 @@ export default function PortfolioPanel() {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#050505] relative z-10 overflow-hidden text-white font-mono">
-      <div className="p-6 border-b border-white/5 shrink-0 bg-black/40 backdrop-blur-md flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
-            <BarChart2 size={18} className="text-[#00FFB2]" />
+      <div className="p-3 md:p-6 border-b border-white/5 shrink-0 bg-black/40 backdrop-blur-md flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-base md:text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
+            <BarChart2 size={16} className="text-[#00FFB2] shrink-0" />
             Execution Engine
           </h2>
-          <p className="text-xs text-gray-500 font-mono mt-1">
-            Canlı CCXT fiyatları · Paper trading hesabı
+          <p className="text-[10px] md:text-xs text-gray-500 font-mono mt-0.5 md:mt-1 truncate">
+            Canlı CCXT · Paper trading
             {mode === "live" && (
-              <span className="ml-2 text-[#FF4D6D]">
-                · LIVE mod aktif (gerçek emir için Admin)
-              </span>
+              <span className="ml-1 text-[#FF4D6D]">· LIVE</span>
             )}
           </p>
         </div>
-        <div className="flex gap-4">
-          <div className="bg-white/5 border border-white/10 rounded-lg px-4 py-2 flex items-center gap-3">
-            <span
-              className={clsx(
-                "w-2 h-2 rounded-full animate-pulse",
-                loading
-                  ? "bg-amber-400 shadow-[0_0_8px_#F59E0B]"
-                  : "bg-[#00FFB2] shadow-[0_0_8px_#00FFB2]",
-              )}
-            />
-            <div className="flex flex-col">
-              <span className="text-[9px] text-[#00FFB2] font-mono uppercase">
-                Engine Status
-              </span>
-              <span className="text-sm font-bold text-white leading-none mt-0.5">
-                {loading ? "SYNCING" : "REAL PRICE FEED"}
-              </span>
-            </div>
+        <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 md:px-4 py-1.5 md:py-2 flex items-center gap-2 md:gap-3 shrink-0">
+          <span
+            className={clsx(
+              "w-2 h-2 rounded-full animate-pulse",
+              loading
+                ? "bg-amber-400 shadow-[0_0_8px_#F59E0B]"
+                : "bg-[#00FFB2] shadow-[0_0_8px_#00FFB2]",
+            )}
+          />
+          <div className="flex flex-col">
+            <span className="text-[8px] md:text-[9px] text-[#00FFB2] font-mono uppercase">
+              Engine
+            </span>
+            <span className="text-xs md:text-sm font-bold text-white leading-none mt-0.5">
+              {loading ? "SYNC" : "LIVE FEED"}
+            </span>
           </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white/5 border border-white/10 p-5 rounded-xl">
-            <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">
+      <div className="flex-1 overflow-y-auto p-3 md:p-6 flex flex-col gap-4 md:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-6">
+          <div className="bg-white/5 border border-white/10 p-3 md:p-5 rounded-xl">
+            <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1 md:mb-2">
               Simulated Equity
             </div>
-            <div className="text-3xl font-bold font-sans">
+            <div className="text-xl md:text-3xl font-bold font-sans">
               $
               {(balance + totalUnrealizedPnl).toLocaleString(undefined, {
                 minimumFractionDigits: 2,
@@ -86,13 +82,13 @@ export default function PortfolioPanel() {
               })}
             </div>
           </div>
-          <div className="bg-white/5 border border-white/10 p-5 rounded-xl">
-            <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">
+          <div className="bg-white/5 border border-white/10 p-3 md:p-5 rounded-xl">
+            <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1 md:mb-2">
               Unrealized PnL
             </div>
             <div
               className={clsx(
-                "text-3xl font-bold font-sans",
+                "text-xl md:text-3xl font-bold font-sans",
                 totalUnrealizedPnl >= 0 ? "text-[#00FFB2]" : "text-[#FF4D6D]",
               )}
             >
@@ -103,21 +99,21 @@ export default function PortfolioPanel() {
               })}
             </div>
           </div>
-          <div className="bg-white/5 border border-white/10 p-5 rounded-xl">
-            <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">
+          <div className="bg-white/5 border border-white/10 p-3 md:p-5 rounded-xl">
+            <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1 md:mb-2">
               Open Positions
             </div>
-            <div className="text-3xl font-bold font-sans text-blue-400">
+            <div className="text-xl md:text-3xl font-bold font-sans text-blue-400">
               {positions.length}
             </div>
           </div>
         </div>
 
-        <div className="bg-white/5 border border-white/10 rounded-xl p-5">
-          <h3 className="text-xs font-bold text-gray-400 uppercase mb-4 tracking-wider">
+        <div className="bg-white/5 border border-white/10 rounded-xl p-3 md:p-5">
+          <h3 className="text-xs font-bold text-gray-400 uppercase mb-3 md:mb-4 tracking-wider">
             Hızlı Paper Emir
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
             {TRACKED.map((sym) => {
               const t = tickers[sym];
               return (
@@ -151,12 +147,12 @@ export default function PortfolioPanel() {
           </div>
         </div>
 
-        <div className="bg-white/5 border border-white/10 rounded-xl flex-1 flex flex-col overflow-hidden min-h-[300px]">
-          <div className="p-4 border-b border-white/10 flex justify-between items-center bg-black/40">
+        <div className="bg-white/5 border border-white/10 rounded-xl flex-1 flex flex-col overflow-hidden min-h-[260px]">
+          <div className="p-3 md:p-4 border-b border-white/10 flex justify-between items-center bg-black/40">
             <h3 className="text-sm font-bold text-gray-300">Active Positions</h3>
           </div>
-          <div className="flex-1 overflow-y-auto">
-            <table className="w-full text-xs text-left">
+          <div className="flex-1 overflow-auto">
+            <table className="w-full text-xs text-left min-w-[720px]">
               <thead className="bg-[#0A0C14] sticky top-0 z-10 border-b border-white/5">
                 <tr>
                   <th className="p-4 font-normal text-gray-500 uppercase">Agent</th>
@@ -221,12 +217,12 @@ export default function PortfolioPanel() {
           </div>
         </div>
 
-        <div className="bg-white/5 border border-white/10 rounded-xl flex-1 flex flex-col overflow-hidden min-h-[200px]">
-          <div className="p-4 border-b border-white/10 flex justify-between items-center bg-black/40">
+        <div className="bg-white/5 border border-white/10 rounded-xl flex-1 flex flex-col overflow-hidden min-h-[180px]">
+          <div className="p-3 md:p-4 border-b border-white/10 flex justify-between items-center bg-black/40">
             <h3 className="text-sm font-bold text-gray-300">Closed Trades</h3>
           </div>
-          <div className="flex-1 overflow-y-auto">
-            <table className="w-full text-xs text-left opacity-80">
+          <div className="flex-1 overflow-auto">
+            <table className="w-full text-xs text-left opacity-80 min-w-[640px]">
               <thead className="bg-[#0A0C14] sticky top-0 z-10 border-b border-white/5">
                 <tr>
                   <th className="p-4 font-normal text-gray-500 uppercase">Agent</th>
