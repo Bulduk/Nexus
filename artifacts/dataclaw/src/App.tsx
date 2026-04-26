@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { usePersistentStore } from "./state/persistentStore";
-import { Sidebar } from "./components/layout/Sidebar";
+import { Sidebar, MobileBottomNav, MobileTopBar } from "./components/layout/Sidebar";
 import { EnterpriseHeader } from "./components/layout/EnterpriseHeader";
 import AdminPanel from "./components/AdminPanel";
 import PortfolioPanel from "./components/PortfolioPanel";
@@ -68,16 +68,20 @@ export default function App() {
   void killSwitchEngaged;
 
   return (
-    <div className="flex h-screen bg-[#050505] text-white font-mono overflow-hidden">
+    <div className="flex h-[100dvh] bg-[#050505] text-white font-mono overflow-hidden">
       <Sidebar currentTab={tab} setTab={setTab} />
 
       <div className="flex flex-col flex-1 min-w-0">
+        <MobileTopBar />
         <EnterpriseHeader audit={auditData} />
 
         <main className="flex-1 overflow-hidden flex flex-col relative">
           <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none" />
 
-          <div className="relative z-10 flex-1 overflow-y-auto flex flex-col">
+          <div
+            className="relative z-10 flex-1 overflow-y-auto flex flex-col pb-16 md:pb-0"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4rem)' }}
+          >
             {tab === "patrol" && <ControlPlane auditData={auditData} />}
             {tab === "signals" && <SignalEngine />}
             {tab === "agents" && <AdminPanel forceSection="crewai" />}
@@ -87,6 +91,8 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      <MobileBottomNav currentTab={tab} setTab={setTab} />
     </div>
   );
 }

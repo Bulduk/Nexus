@@ -88,3 +88,67 @@ select option {
   background: #0a0a0c;
   color: #ffffff;
 }
+
+/* Mobile responsive overrides for AdminPanel.
+ * AdminPanel uses inline styles with hard-coded grid template columns,
+ * so we collapse them to a single column on small screens. */
+@media (max-width: 767px) {
+  .dataclaw-admin {
+    font-size: 13px;
+  }
+  .dataclaw-admin > div:last-child,
+  .dataclaw-admin > div[style*="overflowY"] {
+    padding: 12px !important;
+  }
+  /* Collapse 3/4-column inline grids to 2 cols on mobile. */
+  .dataclaw-admin div[style*="grid-template-columns: 1fr 1fr 1fr"],
+  .dataclaw-admin div[style*="grid-template-columns: repeat(3, 1fr)"],
+  .dataclaw-admin div[style*="grid-template-columns: repeat(3,1fr)"],
+  .dataclaw-admin div[style*="grid-template-columns: repeat(4, 1fr)"],
+  .dataclaw-admin div[style*="grid-template-columns: repeat(4,1fr)"] {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  /* Collapse 2-column grids to single column on mobile. */
+  .dataclaw-admin div[style*="grid-template-columns: 1fr 1fr;"],
+  .dataclaw-admin div[style*="grid-template-columns: 1fr 1fr "],
+  .dataclaw-admin div[style*="grid-template-columns:1fr 1fr"] {
+    grid-template-columns: 1fr !important;
+  }
+  /* Generic safety: any grid item shouldn't overflow its track. */
+  .dataclaw-admin div[style*="display: grid"] > *,
+  .dataclaw-admin div[style*="display:grid"] > * {
+    min-width: 0;
+  }
+  /* NASA section's two-column flex stacks vertically on mobile. */
+  .dataclaw-admin .nasa-cols {
+    flex-direction: column !important;
+  }
+  .dataclaw-admin .nasa-cols > * {
+    width: 100% !important;
+    flex: none !important;
+  }
+  /* Force-shrink min-widths so wide rows don't push the layout. */
+  .dataclaw-admin div[style*="minWidth:\"600px\""],
+  .dataclaw-admin div[style*="minWidth: \"600px\""],
+  .dataclaw-admin div[style*="min-width:600px"],
+  .dataclaw-admin div[style*="min-width: 600px"] {
+    min-width: 0 !important;
+  }
+  /* Nav tabs: keep horizontal scroll comfortable. */
+  .dataclaw-admin > div[style*="overflowX:\"auto\""] button,
+  .dataclaw-admin > div[style*="overflow-x:auto"] button {
+    min-width: 70px !important;
+  }
+  /* Cards: reduce huge inner padding (React serializes camelCase to kebab-case). */
+  .dataclaw-admin div[style*="padding: 18px"],
+  .dataclaw-admin div[style*="padding: 20px"],
+  .dataclaw-admin div[style*="padding: 24px"] {
+    padding: 12px !important;
+  }
+  /* Cards & rows: prevent horizontal overflow on mobile. */
+  .dataclaw-admin h2,
+  .dataclaw-admin input,
+  .dataclaw-admin select {
+    max-width: 100%;
+  }
+}

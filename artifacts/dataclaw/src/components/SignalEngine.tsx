@@ -162,21 +162,21 @@ export default function SignalEngine() {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#050505] relative z-10 overflow-hidden">
-      <div className="p-6 border-b border-white/5 shrink-0 bg-black/40 backdrop-blur-md flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
-            <Activity size={18} className="text-[#00FFB2]" />
+      <div className="p-3 md:p-6 border-b border-white/5 shrink-0 bg-black/40 backdrop-blur-md flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-base md:text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
+            <Activity size={16} className="text-[#00FFB2] shrink-0" />
             Signal Engine
           </h2>
-          <p className="text-xs text-gray-500 font-mono mt-1">
-            Canlı CCXT (Binance) verisi · Çoklu-timeframe sinyal akışı
+          <p className="text-[10px] md:text-xs text-gray-500 font-mono mt-0.5 md:mt-1 truncate">
+            Canlı CCXT (KuCoin) · Çoklu-timeframe sinyal akışı
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center overflow-x-auto no-scrollbar -mx-3 px-3 md:mx-0 md:px-0">
           <select
             value={symbol}
             onChange={(e) => setSymbol(e.target.value)}
-            className="bg-black/40 border border-white/10 rounded px-3 py-1.5 text-xs font-mono text-white"
+            className="bg-black/40 border border-white/10 rounded px-2.5 md:px-3 py-1.5 text-[11px] md:text-xs font-mono text-white shrink-0"
           >
             {SYMBOLS.map((s) => (
               <option key={s} value={s}>
@@ -184,7 +184,7 @@ export default function SignalEngine() {
               </option>
             ))}
           </select>
-          <div className="flex gap-1">
+          <div className="flex gap-1 shrink-0">
             {TIMEFRAMES.map((t) => (
               <button
                 key={t}
@@ -203,15 +203,15 @@ export default function SignalEngine() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 font-mono">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 flex flex-col gap-6">
-            <div className="bg-white/5 border border-white/10 rounded-xl p-5 flex flex-col h-[400px]">
-              <div className="flex justify-between items-center mb-6">
-                <div className="flex items-center gap-3">
-                  <h3 className="text-sm font-bold text-white">{symbol}</h3>
+      <div className="flex-1 overflow-y-auto p-3 md:p-6 font-mono">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
+          <div className="lg:col-span-2 flex flex-col gap-4 md:gap-6">
+            <div className="bg-white/5 border border-white/10 rounded-xl p-3 md:p-5 flex flex-col h-[280px] md:h-[400px]">
+              <div className="flex justify-between items-center mb-4 md:mb-6 gap-2 flex-wrap">
+                <div className="flex items-center gap-2 md:gap-3 min-w-0">
+                  <h3 className="text-sm font-bold text-white truncate">{symbol}</h3>
                   <span className="text-[10px] bg-[#00FFB2]/20 text-[#00FFB2] px-2 py-0.5 rounded">
-                    Binance
+                    KuCoin
                   </span>
                   <span className="text-[10px] bg-white/10 text-gray-300 px-2 py-0.5 rounded">
                     {timeframe}
@@ -274,11 +274,11 @@ export default function SignalEngine() {
               </div>
             </div>
 
-            <div className="bg-white/5 border border-white/10 rounded-xl p-5">
-              <h3 className="text-xs font-bold text-gray-400 uppercase mb-4 tracking-wider">
+            <div className="bg-white/5 border border-white/10 rounded-xl p-3 md:p-5">
+              <h3 className="text-xs font-bold text-gray-400 uppercase mb-3 md:mb-4 tracking-wider">
                 Orderbook & Flow ({symbol})
               </h3>
-              <div className="grid grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-4">
                 <div className="bg-black/30 border border-white/5 rounded-lg p-3">
                   <div className="text-[9px] text-gray-500 mb-1">Imbalance</div>
                   <div
@@ -314,8 +314,8 @@ export default function SignalEngine() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-6">
-            <div className="bg-white/5 border border-white/10 rounded-xl p-5 flex-1 flex flex-col min-h-0">
+          <div className="flex flex-col gap-4 md:gap-6">
+            <div className="bg-white/5 border border-white/10 rounded-xl p-3 md:p-5 flex-1 flex flex-col min-h-[300px] md:min-h-0">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
                   <Target size={14} />

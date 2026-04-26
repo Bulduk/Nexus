@@ -112,39 +112,39 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#050505] relative z-10">
-      <div className="p-6 border-b border-white/5 shrink-0 bg-black/40 backdrop-blur-md flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
-            <Terminal size={18} className="text-[#00FFB2]" />
+      <div className="p-3 md:p-6 border-b border-white/5 shrink-0 bg-black/40 backdrop-blur-md flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-base md:text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
+            <Terminal size={16} className="text-[#00FFB2] shrink-0" />
             Control Plane
           </h2>
-          <p className="text-xs text-gray-500 font-mono mt-1">
-            High Level Orchestration · Anthropic Claude (canlı)
+          <p className="text-[10px] md:text-xs text-gray-500 font-mono mt-0.5 md:mt-1 truncate">
+            High Level Orchestration · Claude (canlı)
           </p>
         </div>
-        <div className="flex gap-4">
-          <div className="bg-white/5 border border-white/10 rounded-lg px-4 py-2 flex flex-col items-end">
-            <span className="text-[9px] text-gray-400 font-mono uppercase">Mode</span>
+        <div className="flex gap-2 md:gap-4 shrink-0">
+          <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 md:px-4 py-1.5 md:py-2 flex flex-col items-end">
+            <span className="text-[8px] md:text-[9px] text-gray-400 font-mono uppercase">Mode</span>
             <span
               className={clsx(
-                "text-sm font-bold",
+                "text-xs md:text-sm font-bold",
                 mode === "live" ? "text-[#FF4D6D]" : "text-amber-400",
               )}
             >
               {mode.toUpperCase()}
             </span>
           </div>
-          <div className="bg-white/5 border border-white/10 rounded-lg px-4 py-2 flex flex-col items-end">
-            <span className="text-[9px] text-gray-400 font-mono uppercase">Exchange</span>
-            <span className="text-sm font-bold text-[#00FFB2]">
+          <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 md:px-4 py-1.5 md:py-2 flex flex-col items-end">
+            <span className="text-[8px] md:text-[9px] text-gray-400 font-mono uppercase">Exch</span>
+            <span className="text-xs md:text-sm font-bold text-[#00FFB2]">
               {activeExchange.toUpperCase()}
             </span>
           </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-hidden flex flex-col sm:flex-row gap-6 p-6">
-        <div className="flex-1 flex flex-col bg-white/5 border border-white/10 rounded-xl overflow-hidden relative">
+      <div className="flex-1 overflow-y-auto md:overflow-hidden flex flex-col md:flex-row gap-3 md:gap-6 p-3 md:p-6">
+        <div className="flex flex-col bg-white/5 border border-white/10 rounded-xl overflow-hidden relative md:flex-1 min-h-[60vh] md:min-h-0">
           <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,178,0.01)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,178,0.01)_1px,transparent_1px)] bg-[size:10px_10px]" />
 
           <div
@@ -215,8 +215,8 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
           </div>
         </div>
 
-        <div className="w-80 flex flex-col gap-4">
-          <div className="bg-white/5 border border-white/10 rounded-xl p-5">
+        <div className="w-full md:w-80 flex flex-col gap-3 md:gap-4 shrink-0">
+          <div className="bg-white/5 border border-white/10 rounded-xl p-4 md:p-5">
             <h3 className="text-xs font-bold font-mono text-gray-400 uppercase mb-4 tracking-wider">
               Hierarchy Supervisor
             </h3>
@@ -253,7 +253,7 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
             </div>
           </div>
 
-          <div className="bg-white/5 border border-white/10 rounded-xl flex-1 p-5 flex flex-col">
+          <div className="bg-white/5 border border-white/10 rounded-xl md:flex-1 p-4 md:p-5 flex flex-col">
             <h3 className="text-xs font-bold font-mono text-gray-400 uppercase mb-4 tracking-wider">
               Live Market
             </h3>
