@@ -6,7 +6,7 @@ export interface LocalModelConfig {
   name: string
   source: string
   endpoint: string
-  assignedTo: string[] // 'all', or array of agent IDs
+  assignedTo: string[]
 }
 
 export interface AgentConfig {
@@ -19,16 +19,48 @@ export interface AgentConfig {
   assignedModelId?: string
 }
 
+export interface RiskProfileLocal {
+  maxLeverage: number
+  maxPositionSizeUsd: number
+  maxGrossExposureUsd: number
+  maxOpenPositions: number
+  dailyLossLimitUsd: number
+  maxDrawdownPct: number
+  minConfidenceCore: number
+  minConfidenceExternal: number
+  cooldownSecPerSymbol: number
+  maxAtrPct: number
+  killSwitchEngaged: boolean
+  liveTradingArmed: boolean
+}
+
+const DEFAULT_RISK: RiskProfileLocal = {
+  maxLeverage: 3,
+  maxPositionSizeUsd: 250,
+  maxGrossExposureUsd: 1000,
+  maxOpenPositions: 4,
+  dailyLossLimitUsd: 100,
+  maxDrawdownPct: 15,
+  minConfidenceCore: 70,
+  minConfidenceExternal: 85,
+  cooldownSecPerSymbol: 60,
+  maxAtrPct: 4.0,
+  killSwitchEngaged: false,
+  liveTradingArmed: false,
+}
+
 interface AppState {
   mode: 'paper' | 'live' | 'shadow'
   activeExchange: 'binance' | 'mexc' | 'auto'
   agents: AgentConfig[]
   models: LocalModelConfig[]
   killSwitchEngaged: boolean
-  
+  riskProfile: RiskProfileLocal
+
   setMode: (mode: 'paper' | 'live' | 'shadow') => void
   setActiveExchange: (exchange: 'binance' | 'mexc' | 'auto') => void
   setKillSwitch: (state: boolean) => void
+  setRiskProfile: (updates: Partial<RiskProfileLocal>) => void
   updateAgent: (id: string, updates: Partial<AgentConfig>) => void
   addAgent: (agent: AgentConfig) => void
   addModel: (model: LocalModelConfig) => void
@@ -51,27 +83,27 @@ export const usePersistentStore = create<AppState>()(
         { id: 'default-local', name: 'Default Local LLM', source: 'localhost', endpoint: 'http://localhost:11434/v1', assignedTo: ['all'] }
       ],
       killSwitchEngaged: false,
-      
+      riskProfile: DEFAULT_RISK,
+
       setMode: (mode) => set({ mode }),
       setActiveExchange: (exchange) => set({ activeExchange: exchange }),
       setKillSwitch: (state) => set({ killSwitchEngaged: state }),
-      
+      setRiskProfile: (updates) => set((s) => ({ riskProfile: { ...s.riskProfile, ...updates } })),
+
       updateAgent: (id, updates) => set((state) => ({
         agents: state.agents.map(a => a.id === id ? { ...a, ...updates } : a)
       })),
-      
+
       addAgent: (agent) => set((state) => ({
         agents: [...state.agents, agent]
       })),
 
       addModel: (model) => set((state) => {
-        // If assigned to 'all', we don't automatically update agents to 'assigned', we let them know it's available.
         return { models: [...state.models, model] }
       }),
 
       removeModel: (id) => set((state) => ({
         models: state.models.filter(m => m.id !== id),
-        // revert agents that used this model to 'default'
         agents: state.agents.map(a => a.assignedModelId === id ? { ...a, modelAssignmentType: 'default', assignedModelId: undefined } : a)
       })),
 
@@ -80,8 +112,8 @@ export const usePersistentStore = create<AppState>()(
       })),
     }),
     {
-      name: 'dataclaw-storage', // name of the item in the storage (must be unique)
-      storage: createJSONStorage(() => localStorage), 
+      name: 'dataclaw-storage',
+      storage: createJSONStorage(() => localStorage),
     }
   )
 )

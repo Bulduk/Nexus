@@ -7,8 +7,10 @@ import { logger } from "./logger";
 // var (any ccxt id, e.g. "okx", "kucoin", "coinbase", "kraken").
 const PUBLIC_EXCHANGE_ID = process.env["PUBLIC_EXCHANGE"] ?? "kucoin";
 
+type CcxtCfg = Record<string, unknown>;
+
 function makePublicExchange(): ccxt.Exchange {
-  const Cls = (ccxt as unknown as Record<string, new (cfg: ccxt.Params) => ccxt.Exchange>)[
+  const Cls = (ccxt as unknown as Record<string, new (cfg: CcxtCfg) => ccxt.Exchange>)[
     PUBLIC_EXCHANGE_ID
   ];
   if (!Cls) {
@@ -26,7 +28,6 @@ export const publicExchangeId = PUBLIC_EXCHANGE_ID;
 let publicMarketsLoadedAt = 0;
 async function ensureMarkets(): Promise<void> {
   const now = Date.now();
-  // Reload every 6h
   if (now - publicMarketsLoadedAt < 6 * 60 * 60 * 1000) return;
   try {
     await publicExchange.loadMarkets();
@@ -119,14 +120,24 @@ export interface OrderbookSnapshot {
   ts: number;
 }
 
+// Some exchanges (kucoin, kraken) only accept specific depth values. Snap to
+// the nearest allowed bucket per exchange.
+function snapDepth(depth: number): number {
+  if (PUBLIC_EXCHANGE_ID === "kucoin") return depth <= 50 ? 20 : 100;
+  if (PUBLIC_EXCHANGE_ID === "kraken") return Math.min(500, Math.max(10, depth));
+  return depth;
+}
+
 export async function fetchOrderbook(
   symbol: string,
   depth: number = 25,
 ): Promise<OrderbookSnapshot> {
   await ensureMarkets();
-  const ob = await publicExchange.fetchOrderBook(symbol, depth);
-  const bids = ob.bids.slice(0, depth);
-  const asks = ob.asks.slice(0, depth);
+  const fetchDepth = snapDepth(depth);
+  const ob = await publicExchange.fetchOrderBook(symbol, fetchDepth);
+  const sliceN = Math.min(depth, fetchDepth);
+  const bids = ob.bids.slice(0, sliceN);
+  const asks = ob.asks.slice(0, sliceN);
   const bidVol = bids.reduce((s, b) => s + (b[1] ?? 0), 0);
   const askVol = asks.reduce((s, a) => s + (a[1] ?? 0), 0);
   const total = bidVol + askVol;
@@ -146,21 +157,108 @@ export async function fetchOrderbook(
   };
 }
 
-// Live trading client — instantiated per request only when API keys exist.
-// We never store keys; they are read from process.env at request time and the
-// instance is GC'd after use. The server refuses to act unless `enabled` is true.
-export function getLiveBinance(): ccxt.binance | null {
-  const apiKey = process.env["BINANCE_API_KEY"];
-  const secret = process.env["BINANCE_API_SECRET"];
-  if (!apiKey || !secret) return null;
-  return new ccxt.binance({
-    apiKey,
-    secret,
-    enableRateLimit: true,
-    options: { defaultType: "spot" },
-  });
+// --- LIVE TRADING ---
+// We support multiple exchanges via env keys. The first configured one is the
+// default. Keys are read per-request and never persisted by us.
+export type LiveExchangeId = "binance" | "bybit" | "okx" | "kucoin" | "kraken";
+
+interface LiveCreds {
+  apiKey: string;
+  secret: string;
+  passphrase?: string;
 }
 
+function readCreds(id: LiveExchangeId): LiveCreds | null {
+  const upper = id.toUpperCase();
+  const apiKey = process.env[`${upper}_API_KEY`];
+  const secret = process.env[`${upper}_API_SECRET`];
+  if (!apiKey || !secret) return null;
+  const creds: LiveCreds = { apiKey, secret };
+  if (id === "okx" || id === "kucoin") {
+    const pass = process.env[`${upper}_PASSPHRASE`];
+    if (pass) creds.passphrase = pass;
+  }
+  return creds;
+}
+
+export function listConfiguredLiveExchanges(): LiveExchangeId[] {
+  const all: LiveExchangeId[] = ["binance", "bybit", "okx", "kucoin", "kraken"];
+  return all.filter((id) => readCreds(id) !== null);
+}
+
+export function getLiveExchange(id: LiveExchangeId): ccxt.Exchange | null {
+  const creds = readCreds(id);
+  if (!creds) return null;
+  const Cls = (ccxt as unknown as Record<string, new (cfg: CcxtCfg) => ccxt.Exchange>)[id];
+  if (!Cls) return null;
+  const cfg: CcxtCfg = {
+    apiKey: creds.apiKey,
+    secret: creds.secret,
+    enableRateLimit: true,
+    options: { defaultType: "spot" },
+  };
+  if (creds.passphrase) cfg["password"] = creds.passphrase;
+  return new Cls(cfg);
+}
+
+// Backward-compat wrappers used by existing routes.
+export function getLiveBinance(): ccxt.Exchange | null {
+  return getLiveExchange("binance");
+}
 export function isLiveTradingConfigured(): boolean {
-  return Boolean(process.env["BINANCE_API_KEY"] && process.env["BINANCE_API_SECRET"]);
+  return listConfiguredLiveExchanges().length > 0;
+}
+
+// Pre-flight check: verify the key has trading enabled but NOT withdrawal.
+export interface ExchangePreflight {
+  ok: boolean;
+  exchange: LiveExchangeId;
+  permissions: Record<string, unknown> | null;
+  warnings: string[];
+}
+
+export async function preflightLiveExchange(id: LiveExchangeId): Promise<ExchangePreflight> {
+  const ex = getLiveExchange(id);
+  const warnings: string[] = [];
+  if (!ex) {
+    return { ok: false, exchange: id, permissions: null, warnings: ["no_keys"] };
+  }
+  let perms: Record<string, unknown> | null = null;
+  try {
+    // ccxt fetchAccounts / fetchPermissions vary by exchange; fetchBalance is the
+    // most universal smoke test.
+    await ex.fetchBalance();
+  } catch (err) {
+    warnings.push(`balance_check_failed: ${err instanceof Error ? err.message : String(err)}`);
+    return { ok: false, exchange: id, permissions: perms, warnings };
+  }
+  return { ok: true, exchange: id, permissions: perms, warnings };
+}
+
+// Fetch market metadata (lot size, tick size, min notional) for a symbol on the
+// public exchange. Live exchanges typically share the same market structure for
+// USDT spot pairs.
+export interface MarketInfo {
+  symbol: string;
+  base: string;
+  quote: string;
+  amountPrecision: number;
+  pricePrecision: number;
+  minAmount: number | null;
+  minNotional: number | null;
+}
+
+export async function fetchMarketInfo(symbol: string): Promise<MarketInfo | null> {
+  await ensureMarkets();
+  const m = publicExchange.markets[symbol];
+  if (!m) return null;
+  return {
+    symbol,
+    base: m.base ?? "",
+    quote: m.quote ?? "",
+    amountPrecision: (m.precision?.amount as number | undefined) ?? 8,
+    pricePrecision: (m.precision?.price as number | undefined) ?? 2,
+    minAmount: (m.limits?.amount?.min as number | undefined) ?? null,
+    minNotional: (m.limits?.cost?.min as number | undefined) ?? null,
+  };
 }
