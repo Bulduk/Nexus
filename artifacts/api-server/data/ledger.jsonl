@@ -7,3 +7,4 @@
 {"id":"mop2u1xs1","ts":1777770802000,"type":"kill","detail":"KILL SWITCH engaged — all live orders blocked"}
 {"id":"mop2u4i22","ts":1777770805322,"type":"kill","detail":"kill switch released"}
 {"id":"mop2vmi83","ts":1777770875312,"type":"kill","detail":"flatten-all: 1 positions force-closed (no fills sent — local clear only)"}
+{"id":"mop400oy1","ts":1777772759938,"type":"note","detail":"live trading ARMED"}
