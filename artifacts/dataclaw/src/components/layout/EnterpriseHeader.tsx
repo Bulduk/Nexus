@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Wifi, Cpu, Fingerprint, Sun, Moon } from 'lucide-react';
 import { usePersistentStore } from '../../state/persistentStore';
+import { UserBadge } from '../UserBadge';
 import { clsx } from 'clsx';
 
 const formatP = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -104,6 +105,8 @@ export function EnterpriseHeader({
               </button>
             </>
           )}
+          <div className="w-px h-4" style={{ background: "var(--color-border)" }} />
+          <UserBadge />
         </div>
       </div>
 
@@ -154,6 +157,7 @@ export function EnterpriseHeader({
               {theme === 'dark' ? <Sun size={11} /> : <Moon size={11} />}
             </button>
           )}
+          <UserBadge />
         </div>
       </div>
     </div>

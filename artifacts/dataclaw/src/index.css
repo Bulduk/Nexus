@@ -1,4 +1,11 @@
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
+@import "@clerk/themes/shadcn.css";
+
+.cl-formFieldInput::placeholder {
+  color: rgba(218, 226, 253, 0.4);
+  opacity: 1;
+}
 
 /* ═══════════════════════════════════════════════════════
    NEXUS OS — DUAL THEME SYSTEM

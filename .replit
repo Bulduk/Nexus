@@ -42,6 +42,8 @@ externalPort = 3000
 [userenv]
 
 [userenv.shared]
+VITE_CLERK_PUBLISHABLE_KEY = "pk_test_bG92aW5nLXNhd2ZseS02Ni5jbGVyay5hY2NvdW50cy5kZXYk"
+VAULT_ENCRYPTION_KEY = "b9VuKClrM9LSc69QmgY6fb2pzcdikLXXCrqYGT+mPfw="
 
 [userenv.development]
 BINANCE_API_KEY = "TrKwLjONX5h1OvcsKxweJ9K4rNRQ5WcTEMqiltvcCSR1Loe1sLHbWVK6IFfRO1RH"
