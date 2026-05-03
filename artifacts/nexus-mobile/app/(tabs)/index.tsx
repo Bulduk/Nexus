@@ -1,9 +1,9 @@
 import { Feather } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,7 +16,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
-import { apiGet, apiPost, type RiskStatus } from "@/lib/api";
+import { apiGet, apiPost, type RiskStatus, type OhlcvResp } from "@/lib/api";
+import SparklineChart from "@/components/SparklineChart";
+import { TickerSkeleton } from "@/components/SkeletonLoader";
 
 interface Msg {
   role: "user" | "assistant";
@@ -25,7 +27,78 @@ interface Msg {
 }
 
 const BOOT_MSG =
-  `NEXUS.PRIME > Sistem online.\n\nModeller: OpenClaw · Mirofish · Betafish · Onyx\nVeri: KuCoin (genel) + Binance (private)\nCouncil: 4-ajan oy sistemi aktif\n\nKomutlar: [SCAN] [ROUTE] [REPORT] [COUNCIL] [RISK]\nTürkçe veya İngilizce konuşabilirsin.`;
+  `NEXUS.PRIME > Sistem online. Merhaba.\n\nModeller: OpenClaw · Mirofish · Betafish · Onyx\nVeri: KuCoin (public) + Binance (private)\nCouncil: 4-ajan konsensüs aktif\n\nKomutlar: [SCAN] [ROUTE] [REPORT] [COUNCIL] [RISK]\nTürkçe veya İngilizce konuşabilirsin.`;
+
+const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
+
+function useTicker(symbol: string) {
+  return useQuery<OhlcvResp>({
+    queryKey: ["ohlcv-spark", symbol],
+    queryFn: () =>
+      apiGet<OhlcvResp>(`/markets/ohlcv?symbol=${encodeURIComponent(symbol)}&timeframe=15m&limit=24`),
+    refetchInterval: 5000,
+    staleTime: 4000,
+  });
+}
+
+function LiveDot() {
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scale, { toValue: 1.5, duration: 600, useNativeDriver: false }),
+        Animated.timing(scale, { toValue: 1, duration: 600, useNativeDriver: false }),
+      ])
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [scale]);
+  return (
+    <Animated.View
+      style={{
+        width: 6, height: 6, borderRadius: 3, backgroundColor: "#00FFB2",
+        transform: [{ scale }],
+      }}
+    />
+  );
+}
+
+function TickerCard({ symbol }: { symbol: string }) {
+  const colors = useColors();
+  const { data, isLoading } = useTicker(symbol);
+
+  if (isLoading) return <TickerSkeleton />;
+
+  const candles = data?.candles ?? [];
+  const prices = candles.map((c) => c.close);
+  const last = candles[candles.length - 1];
+  const first = candles[0];
+  const price = last?.close ?? 0;
+  const change = last && first ? ((last.close - first.open) / first.open) * 100 : 0;
+  const isUp = change >= 0;
+  const base = symbol.replace("/USDT", "");
+  const trendColor = isUp ? "#00FFB2" : "#FF4D6D";
+
+  return (
+    <View style={[styles.tickerCard, { backgroundColor: colors.card, borderColor: `${trendColor}33` }]}>
+      <View style={styles.tickerTop}>
+        <Text style={[styles.tickerSym, { color: colors.mutedForeground }]}>{base}</Text>
+        <View style={[styles.changePill, { backgroundColor: `${trendColor}18` }]}>
+          <Feather name={isUp ? "trending-up" : "trending-down"} size={9} color={trendColor} />
+          <Text style={[styles.tickerChange, { color: trendColor }]}>
+            {isUp ? "+" : ""}{change.toFixed(2)}%
+          </Text>
+        </View>
+      </View>
+      <Text style={[styles.tickerPrice, { color: colors.foreground }]}>
+        {price > 0
+          ? `$${price.toLocaleString(undefined, { maximumFractionDigits: price > 100 ? 0 : price > 1 ? 2 : 4 })}`
+          : "—"}
+      </Text>
+      <SparklineChart data={prices} width={70} height={28} color={trendColor} strokeWidth={1.5} />
+    </View>
+  );
+}
 
 export default function NexusScreen() {
   const colors = useColors();
@@ -37,7 +110,6 @@ export default function NexusScreen() {
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
-
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const { data: riskStatus } = useQuery<RiskStatus>({
@@ -49,55 +121,38 @@ export default function NexusScreen() {
   const profile = riskStatus?.profile;
   const isKilled = profile?.killSwitchEngaged ?? false;
   const isArmed = profile?.liveTradingArmed ?? false;
+  const modeColor = isKilled ? "#FF4D6D" : isArmed ? "#00FFB2" : "#F59E0B";
+  const modeLabel = isKilled ? "KILLED" : isArmed ? "LIVE" : "PAPER";
 
   const scrollToEnd = useCallback(() => {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   }, []);
 
-  useEffect(() => {
-    scrollToEnd();
-  }, [msgs]);
+  useEffect(() => { scrollToEnd(); }, [msgs]);
 
   const send = useCallback(async () => {
     const text = input.trim();
     if (!text || sending) return;
-
     const userMsg: Msg = { role: "user", ts: Date.now(), content: text };
     const newMsgs = [...msgs, userMsg];
     setMsgs(newMsgs);
     setInput("");
     setSending(true);
     Haptics.selectionAsync();
-
     try {
-      const apiMsgs = newMsgs
-        .slice(-12)
-        .map((m) => ({ role: m.role, content: m.content }));
-
       const res = await apiPost<{ content: [{ text: string }] }>("/chat", {
-        messages: apiMsgs,
+        messages: newMsgs.slice(-12).map((m) => ({ role: m.role, content: m.content })),
         agent_id: "nexus_prime",
       });
-
       const reply = res.content?.[0]?.text ?? "—";
       setMsgs((prev) => [...prev, { role: "assistant", ts: Date.now(), content: reply }]);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
-      setMsgs((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          ts: Date.now(),
-          content: `⚠️ Hata: ${err instanceof Error ? err.message : String(err)}`,
-        },
-      ]);
+      setMsgs((prev) => [...prev, { role: "assistant", ts: Date.now(), content: `⚠️ ${err instanceof Error ? err.message : String(err)}` }]);
     } finally {
       setSending(false);
     }
   }, [input, msgs, sending]);
-
-  const modeColor = isKilled ? "#FF4D6D" : isArmed ? "#00FFB2" : "#F59E0B";
-  const modeLabel = isKilled ? "KILLED" : isArmed ? "LIVE" : "PAPER";
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -106,29 +161,30 @@ export default function NexusScreen() {
           <Text style={[styles.brand, { color: "#00C9A7" }]}>NEXUS PRIME</Text>
           <Text style={[styles.brandSub, { color: colors.mutedForeground }]}>Supervisor AI · v5</Text>
         </View>
-        <View style={styles.topBarRight}>
+        <View style={styles.topRight}>
           <View style={[styles.modePill, { borderColor: `${modeColor}55`, backgroundColor: `${modeColor}18` }]}>
-            <View style={[styles.modeDot, { backgroundColor: modeColor }]} />
+            <LiveDot />
             <Text style={[styles.modeTxt, { color: modeColor }]}>{modeLabel}</Text>
           </View>
           <Pressable
             style={[styles.iconBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
-            onPress={() => {
-              setMsgs([{ role: "assistant", ts: Date.now(), content: BOOT_MSG }]);
-              Haptics.selectionAsync();
-            }}
+            onPress={() => { setMsgs([{ role: "assistant", ts: Date.now(), content: BOOT_MSG }]); Haptics.selectionAsync(); }}
           >
             <Feather name="refresh-cw" size={14} color={colors.mutedForeground} />
           </Pressable>
         </View>
       </View>
 
-      <View style={[styles.agentsRow, { borderBottomColor: colors.border }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.tickerRow, { borderBottomColor: colors.border }]} contentContainerStyle={styles.tickerContent}>
+        {SYMBOLS.map((s) => <TickerCard key={s} symbol={s} />)}
+      </ScrollView>
+
+      <View style={[styles.agentsBar, { borderBottomColor: colors.border }]}>
         {[
-          { id: "openclaw", label: "OpenClaw", role: "executor", color: "#00FFB2" },
-          { id: "mirofish", label: "Mirofish", role: "signals", color: "#60A5FA" },
-          { id: "betafish", label: "Betafish", role: "arbitrage", color: "#A78BFA" },
-          { id: "onyx", label: "Onyx", role: "research", color: "#F59E0B" },
+          { id: "openclaw", label: "OpenClaw", color: "#00FFB2" },
+          { id: "mirofish", label: "Mirofish", color: "#60A5FA" },
+          { id: "betafish", label: "Betafish", color: "#A78BFA" },
+          { id: "onyx", label: "Onyx", color: "#F59E0B" },
         ].map((a) => (
           <View key={a.id} style={[styles.agentChip, { backgroundColor: `${a.color}14`, borderColor: `${a.color}33` }]}>
             <View style={[styles.agentDot, { backgroundColor: a.color }]} />
@@ -137,11 +193,7 @@ export default function NexusScreen() {
         ))}
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.chatArea}
-        keyboardVerticalOffset={0}
-      >
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.chatArea}>
         <ScrollView
           ref={scrollRef}
           style={styles.msgList}
@@ -150,22 +202,9 @@ export default function NexusScreen() {
           showsVerticalScrollIndicator={false}
         >
           {msgs.map((m, i) => (
-            <View
-              key={i}
-              style={[
-                styles.bubble,
-                m.role === "user" ? styles.bubbleUser : styles.bubbleAI,
-              ]}
-            >
-              {m.role === "assistant" && (
-                <Text style={styles.bubbleFrom}>NEXUS.PRIME</Text>
-              )}
-              <Text
-                style={[
-                  styles.bubbleTxt,
-                  { color: m.role === "user" ? "#00C9A7" : "#CBD5E1" },
-                ]}
-              >
+            <View key={i} style={[styles.bubble, m.role === "user" ? styles.bubbleUser : styles.bubbleAI]}>
+              {m.role === "assistant" && <Text style={styles.bubbleFrom}>NEXUS.PRIME</Text>}
+              <Text style={[styles.bubbleTxt, { color: m.role === "user" ? "#00C9A7" : "#CBD5E1" }]}>
                 {m.content}
               </Text>
               <Text style={styles.bubbleTs}>
@@ -185,22 +224,17 @@ export default function NexusScreen() {
         </ScrollView>
 
         <View style={[styles.inputArea, { borderTopColor: colors.border, paddingBottom: insets.bottom + 4 }]}>
-          <View style={styles.quickBtns}>
-            {["[SCAN] BTC", "[REPORT]", "[COUNCIL]", "[RISK]"].map((cmd) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
+            {["[SCAN] BTC", "[SCAN] ETH", "[REPORT]", "[COUNCIL]", "[RISK]"].map((cmd) => (
               <Pressable
                 key={cmd}
                 style={[styles.quickBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
-                onPress={() => {
-                  setInput(cmd + " ");
-                  inputRef.current?.focus();
-                  Haptics.selectionAsync();
-                }}
+                onPress={() => { setInput(cmd + " "); inputRef.current?.focus(); Haptics.selectionAsync(); }}
               >
                 <Text style={[styles.quickBtnTxt, { color: colors.mutedForeground }]}>{cmd}</Text>
               </Pressable>
             ))}
-          </View>
-
+          </ScrollView>
           <View style={styles.inputRow}>
             <TextInput
               ref={inputRef}
@@ -219,11 +253,7 @@ export default function NexusScreen() {
               onPress={send}
               disabled={!input.trim() || sending}
             >
-              {sending ? (
-                <ActivityIndicator size="small" color="#000" />
-              ) : (
-                <Feather name="send" size={16} color="#000" />
-              )}
+              {sending ? <ActivityIndicator size="small" color="#000" /> : <Feather name="send" size={16} color="#000" />}
             </Pressable>
           </View>
         </View>
@@ -234,112 +264,41 @@ export default function NexusScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
+  topBar: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   brand: { fontSize: 17, fontFamily: "Inter_700Bold", letterSpacing: 1 },
-  brandSub: { fontSize: 10, fontFamily: "Inter_400Regular", marginTop: 2, letterSpacing: 0.3 },
-  topBarRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  modePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  modeDot: { width: 6, height: 6, borderRadius: 3 },
+  brandSub: { fontSize: 10, fontFamily: "Inter_400Regular", marginTop: 2 },
+  topRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  modePill: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
   modeTxt: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 0.8 },
   iconBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  agentsRow: {
-    flexDirection: "row",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  agentChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
+  tickerRow: { borderBottomWidth: StyleSheet.hairlineWidth, maxHeight: 90 },
+  tickerContent: { paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  tickerCard: { width: 96, borderRadius: 12, borderWidth: 1, padding: 10, gap: 4 },
+  tickerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  tickerSym: { fontSize: 9, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
+  changePill: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
+  tickerChange: { fontSize: 9, fontFamily: "Inter_600SemiBold" },
+  tickerPrice: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  agentsBar: { flexDirection: "row", paddingHorizontal: 12, paddingVertical: 8, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  agentChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },
   agentDot: { width: 5, height: 5, borderRadius: 3 },
   agentLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 0.3 },
   chatArea: { flex: 1 },
   msgList: { flex: 1 },
   msgContent: { padding: 14, gap: 12 },
-  bubble: {
-    maxWidth: "88%",
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-    gap: 4,
-  },
-  bubbleAI: {
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  bubbleUser: {
-    alignSelf: "flex-end",
-    backgroundColor: "rgba(0,201,167,0.1)",
-    borderColor: "rgba(0,201,167,0.2)",
-  },
-  bubbleFrom: {
-    fontSize: 9,
-    fontFamily: "Inter_700Bold",
-    color: "#00C9A7",
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
+  bubble: { maxWidth: "88%", borderRadius: 14, borderWidth: 1, padding: 12, gap: 4 },
+  bubbleAI: { alignSelf: "flex-start", backgroundColor: "rgba(255,255,255,0.04)", borderColor: "rgba(255,255,255,0.08)" },
+  bubbleUser: { alignSelf: "flex-end", backgroundColor: "rgba(0,201,167,0.1)", borderColor: "rgba(0,201,167,0.2)" },
+  bubbleFrom: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#00C9A7", letterSpacing: 1, marginBottom: 2 },
   bubbleTxt: { fontSize: 13, lineHeight: 20, fontFamily: "Inter_400Regular" },
   bubbleTs: { fontSize: 9, color: "#374151", fontFamily: "Inter_400Regular", marginTop: 2 },
   typingRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   typingTxt: { fontSize: 12, color: "#6B7280", fontFamily: "Inter_400Regular" },
-  inputArea: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  quickBtns: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  quickBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
+  inputArea: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, paddingHorizontal: 12, gap: 8 },
+  quickRow: { gap: 6 },
+  quickBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
   quickBtnTxt: { fontSize: 10, fontFamily: "Inter_500Medium" },
   inputRow: { flexDirection: "row", gap: 8, alignItems: "flex-end" },
-  input: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    maxHeight: 100,
-  },
-  sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: "#00C9A7",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  input: { flex: 1, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, fontFamily: "Inter_400Regular", maxHeight: 100 },
+  sendBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: "#00C9A7", alignItems: "center", justifyContent: "center" },
 });
