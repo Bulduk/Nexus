@@ -23,7 +23,7 @@ const coreAgents: AgentConfig[] = [
     name: "OpenClaw",
     source: "core",
     role: "executor",
-    model: "claude-haiku-4-5",
+    model: "claude-sonnet-4-20250514",
     prompt: "Execution routing & order management",
     enabled: true,
     risk_level: "medium",
@@ -35,7 +35,7 @@ const coreAgents: AgentConfig[] = [
     name: "Mirofish",
     source: "core",
     role: "signal",
-    model: "claude-sonnet-4-6",
+    model: "claude-sonnet-4-20250514",
     prompt: "Multi-timeframe signal generation",
     enabled: true,
     risk_level: "medium",
@@ -47,7 +47,7 @@ const coreAgents: AgentConfig[] = [
     name: "Betafish",
     source: "core",
     role: "arbitrage",
-    model: "claude-sonnet-4-6",
+    model: "claude-sonnet-4-20250514",
     prompt: "Cross-exchange arbitrage scanning",
     enabled: true,
     risk_level: "medium",
@@ -59,7 +59,7 @@ const coreAgents: AgentConfig[] = [
     name: "Onyx",
     source: "core",
     role: "research",
-    model: "claude-sonnet-4-6",
+    model: "claude-sonnet-4-20250514",
     prompt: "Market research, news & sentiment",
     enabled: true,
     risk_level: "high",
@@ -71,8 +71,73 @@ const coreAgents: AgentConfig[] = [
 const installedAgents = new Map<string, AgentConfig>();
 coreAgents.forEach((a) => installedAgents.set(a.id, a));
 
+// ── In-memory config overrides (persist for process lifetime) ──────────────
+const agentConfigOverrides: Record<string, Partial<AgentConfig>> = {};
+
+/** Returns the effective model for a given agent — used by AI route handlers */
+export function getAgentModel(agentId: string, fallback = "claude-sonnet-4-20250514"): string {
+  return (
+    agentConfigOverrides[agentId]?.model ??
+    installedAgents.get(agentId)?.model ??
+    fallback
+  );
+}
+
+// ── ROUTES ────────────────────────────────────────────────────────────────
+
 router.get("/agents", (_req, res) => {
   res.json(Array.from(installedAgents.values()));
+});
+
+/** GET /api/agents/config — return current config for all core agents */
+router.get("/agents/config", (_req, res) => {
+  const agents = Array.from(installedAgents.values()).map((a) => ({
+    ...a,
+    ...(agentConfigOverrides[a.id] ?? {}),
+  }));
+  res.json({ agents });
+});
+
+/** POST /api/agents/config — update model / flags for a single agent */
+router.post("/agents/config", (req, res) => {
+  const {
+    agentId,
+    model,
+    enabled,
+    delegation,
+    memory,
+    backtesting,
+    tasks,
+  } = req.body ?? {};
+
+  if (!agentId || typeof agentId !== "string") {
+    res.status(400).json({ error: "agentId (string) required" });
+    return;
+  }
+
+  const base = installedAgents.get(agentId);
+  if (!base) {
+    res.status(404).json({ error: `Agent '${agentId}' not found` });
+    return;
+  }
+
+  const patch: Partial<AgentConfig & { delegation?: boolean; memory?: boolean; backtesting?: boolean; tasks?: Record<string, boolean> }> = {};
+  if (model    !== undefined) patch.model   = String(model);
+  if (enabled  !== undefined) patch.enabled = Boolean(enabled);
+  // store extra fields in the override as-is (delegation/memory/backtesting/tasks are UI-only)
+  if (delegation  !== undefined) (patch as any).delegation  = Boolean(delegation);
+  if (memory      !== undefined) (patch as any).memory      = Boolean(memory);
+  if (backtesting !== undefined) (patch as any).backtesting = Boolean(backtesting);
+  if (tasks       !== undefined) (patch as any).tasks       = tasks;
+
+  agentConfigOverrides[agentId] = {
+    ...(agentConfigOverrides[agentId] ?? {}),
+    ...patch,
+  };
+
+  const updated = { ...base, ...agentConfigOverrides[agentId] };
+  req.log.info({ agentId, patch }, "agent config updated");
+  res.json({ agent: updated });
 });
 
 router.post("/agents/add/repo", async (req, res) => {

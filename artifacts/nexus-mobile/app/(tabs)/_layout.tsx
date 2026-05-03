@@ -19,9 +19,17 @@ function NativeTabLayout() {
         <Icon sf={{ default: "waveform.path", selected: "waveform.path" }} />
         <Label>Signals</Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="strategy">
+        <Icon sf={{ default: "chart.xyaxis.line", selected: "chart.xyaxis.line" }} />
+        <Label>Strategy</Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="portfolio">
         <Icon sf={{ default: "creditcard", selected: "creditcard.fill" }} />
         <Label>Portfolio</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="prediction">
+        <Icon sf={{ default: "scope", selected: "scope" }} />
+        <Label>Prediction</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="ledger">
         <Icon sf={{ default: "list.bullet.clipboard", selected: "list.bullet.clipboard.fill" }} />
@@ -43,7 +51,7 @@ function ClassicTabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: "#00FFB2",
+        tabBarActiveTintColor: "#00C9A7",
         tabBarInactiveTintColor: "#8e9192",
         headerShown: false,
         tabBarStyle: {
@@ -61,9 +69,9 @@ function ClassicTabLayout() {
             <View style={[StyleSheet.absoluteFill, { backgroundColor: "#0b1326" }]} />
           ) : null,
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 9,
           fontFamily: "Inter_500Medium",
-          letterSpacing: 0.3,
+          letterSpacing: 0.2,
           marginBottom: isWeb ? 0 : 2,
         },
       }}
@@ -74,9 +82,9 @@ function ClassicTabLayout() {
           title: "Dashboard",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="chart.bar.fill" tintColor={color} size={22} />
+              <SymbolView name="chart.bar.fill" tintColor={color} size={21} />
             ) : (
-              <Feather name="bar-chart-2" size={21} color={color} />
+              <Feather name="bar-chart-2" size={20} color={color} />
             ),
         }}
       />
@@ -86,9 +94,21 @@ function ClassicTabLayout() {
           title: "Signals",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="waveform.path" tintColor={color} size={22} />
+              <SymbolView name="waveform.path" tintColor={color} size={21} />
             ) : (
-              <Feather name="activity" size={21} color={color} />
+              <Feather name="activity" size={20} color={color} />
+            ),
+        }}
+      />
+      <Tabs.Screen
+        name="strategy"
+        options={{
+          title: "Strategy",
+          tabBarIcon: ({ color }) =>
+            isIOS ? (
+              <SymbolView name="chart.xyaxis.line" tintColor={color} size={21} />
+            ) : (
+              <Feather name="trending-up" size={20} color={color} />
             ),
         }}
       />
@@ -98,9 +118,21 @@ function ClassicTabLayout() {
           title: "Portfolio",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="creditcard.fill" tintColor={color} size={22} />
+              <SymbolView name="creditcard.fill" tintColor={color} size={21} />
             ) : (
-              <Feather name="briefcase" size={21} color={color} />
+              <Feather name="briefcase" size={20} color={color} />
+            ),
+        }}
+      />
+      <Tabs.Screen
+        name="prediction"
+        options={{
+          title: "Prediction",
+          tabBarIcon: ({ color }) =>
+            isIOS ? (
+              <SymbolView name="scope" tintColor={color} size={21} />
+            ) : (
+              <Feather name="crosshair" size={20} color={color} />
             ),
         }}
       />
@@ -110,9 +142,9 @@ function ClassicTabLayout() {
           title: "Ledger",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="list.bullet.clipboard.fill" tintColor={color} size={22} />
+              <SymbolView name="list.bullet.clipboard.fill" tintColor={color} size={21} />
             ) : (
-              <Feather name="list" size={21} color={color} />
+              <Feather name="list" size={20} color={color} />
             ),
         }}
       />
@@ -122,9 +154,9 @@ function ClassicTabLayout() {
           title: "Settings",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="gearshape.fill" tintColor={color} size={22} />
+              <SymbolView name="gearshape.fill" tintColor={color} size={21} />
             ) : (
-              <Feather name="settings" size={21} color={color} />
+              <Feather name="settings" size={20} color={color} />
             ),
         }}
       />

@@ -11,6 +11,7 @@ import riskRouter from "./risk";
 import ledgerRouter from "./ledger";
 import strategyRouter from "./strategy";
 import newsRouter from "./news";
+import predictionRouter from "./prediction";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(riskRouter);
 router.use(ledgerRouter);
 router.use(strategyRouter);
 router.use(newsRouter);
+router.use(predictionRouter);
 
 export default router;

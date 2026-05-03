@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Wifi, Cpu, Fingerprint } from 'lucide-react';
+import { Wifi, Cpu, Fingerprint, Sun, Moon } from 'lucide-react';
 import { usePersistentStore } from '../../state/persistentStore';
 import { clsx } from 'clsx';
 
 const formatP = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function EnterpriseHeader({ audit }: { audit: any }) {
+export function EnterpriseHeader({
+  audit,
+  theme,
+  toggleTheme,
+}: {
+  audit: any;
+  theme?: "light" | "dark";
+  toggleTheme?: () => void;
+}) {
   const [time, setTime] = useState(new Date().toISOString());
   const { mode, activeExchange, killSwitchEngaged } = usePersistentStore();
 
@@ -17,57 +25,93 @@ export function EnterpriseHeader({ audit }: { audit: any }) {
   const hhmmss = time.split('T')[1].split('.')[0];
 
   return (
-    <div className="bg-black/80 backdrop-blur-md border-b border-[#1a1a1a] shrink-0 font-mono relative z-20">
-      {/* Desktop: single row. Mobile: two rows (ticker on top, status below). */}
-      <div className="hidden md:flex h-14 items-center justify-between px-4">
-        <div className="flex bg-[#0a0a0c] border border-white/5 rounded-lg px-3 h-8 items-center overflow-hidden flex-1 max-w-2xl mr-4">
+    <div
+      className="backdrop-blur-md border-b shrink-0 font-mono relative z-20 transition-colors duration-200"
+      style={{ background: "var(--color-header)", borderColor: "var(--color-header-border)" }}
+    >
+      {/* Desktop */}
+      <div className="hidden md:flex h-12 items-center justify-between px-4 gap-4">
+        {/* Ticker tape */}
+        <div
+          className="flex items-center border rounded-lg px-3 h-8 overflow-hidden flex-1 max-w-2xl"
+          style={{ background: "var(--color-surface-high)", borderColor: "var(--color-border)" }}
+        >
           <div className="flex gap-6 animate-pulse-slow overflow-x-auto no-scrollbar whitespace-nowrap">
             {Object.entries(audit.market).map(([sym, d]: [string, any]) => {
               const isUp = d.change >= 0;
               return (
                 <div key={sym} className="flex items-center gap-2 text-[10px]">
-                  <span className="text-gray-500 font-semibold">{sym}</span>
-                  <span className="text-white">${formatP(d.price)}</span>
-                  <span className={clsx("font-bold", isUp ? "text-[#00FFB2]" : "text-[#FF4D6D]")}>
+                  <span className="font-semibold" style={{ color: "var(--color-muted)" }}>{sym.replace('/USDT', '')}</span>
+                  <span className="font-bold" style={{ color: "var(--color-text)" }}>${formatP(d.price)}</span>
+                  <span className={clsx("font-bold", isUp ? "text-[#00C176]" : "text-[#F04A5A]")}>
                     {isUp ? "+" : ""}{d.change.toFixed(2)}%
                   </span>
-                  <span className="text-gray-700 ml-1">vol:{d.vol}</span>
+                  <span className="ml-1" style={{ color: "var(--color-dim)" }}>vol:{d.vol}</span>
                 </div>
               );
             })}
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-[10px]">
-          <div className="flex items-center gap-2 text-gray-500">
-            <Fingerprint size={12} />
+        {/* Status bar */}
+        <div className="flex items-center gap-3 text-[10px]" style={{ color: "var(--color-muted)" }}>
+          <div className="flex items-center gap-1.5">
+            <Fingerprint size={11} />
             <span>{hhmmss} UTC</span>
           </div>
-          <div className="w-px h-4 bg-[#1a1a1a]" />
-          <div className="flex items-center gap-2 text-gray-500">
-            <Cpu size={12} className={killSwitchEngaged ? "text-red-500" : "text-[#00FFB2]"} />
-            <span>CORE: {killSwitchEngaged ? 'HALTED' : 'SYNCED'}</span>
+          <div className="w-px h-4" style={{ background: "var(--color-border)" }} />
+          <div className="flex items-center gap-1.5">
+            <Cpu
+              size={11}
+              style={{ color: killSwitchEngaged ? "#EF4444" : "var(--color-accent)" }}
+            />
+            <span style={{ color: killSwitchEngaged ? "#EF4444" : "var(--color-accent)" }}>
+              {killSwitchEngaged ? 'HALTED' : 'SYNCED'}
+            </span>
           </div>
-          <div className="w-px h-4 bg-[#1a1a1a]" />
-          <div className="flex items-center gap-2">
-            <Wifi size={12} className={mode === 'live' ? "text-[#00FFB2]" : "text-amber-500"} />
-            <span className={mode === 'live' ? "text-[#00FFB2]" : "text-amber-500"}>ENV: {mode.toUpperCase()}</span>
-            <span className="text-gray-500">[{activeExchange.toUpperCase()}]</span>
+          <div className="w-px h-4" style={{ background: "var(--color-border)" }} />
+          <div className="flex items-center gap-1.5">
+            <Wifi
+              size={11}
+              style={{ color: mode === 'live' ? "var(--color-accent)" : "#F59E0B" }}
+            />
+            <span style={{ color: mode === 'live' ? "var(--color-accent)" : "#F59E0B" }}>
+              {mode.toUpperCase()}
+            </span>
+            <span style={{ color: "var(--color-muted)" }}>[{activeExchange.toUpperCase()}]</span>
           </div>
+          {/* Theme toggle */}
+          {toggleTheme && (
+            <>
+              <div className="w-px h-4" style={{ background: "var(--color-border)" }} />
+              <button
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Light moda geç' : 'Dark moda geç'}
+                className="w-7 h-7 flex items-center justify-center rounded-lg border transition-all hover:opacity-80"
+                style={{ background: "var(--color-surface-high)", borderColor: "var(--color-border)", color: "var(--color-muted)" }}
+              >
+                {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Mobile layout */}
+      {/* Mobile */}
       <div className="md:hidden flex flex-col">
-        <div className="flex items-center bg-[#0a0a0c] border-b border-white/5 px-3 h-8 overflow-hidden">
+        {/* Ticker row */}
+        <div
+          className="flex items-center border-b px-3 h-8 overflow-hidden"
+          style={{ background: "var(--color-surface-high)", borderColor: "var(--color-border)" }}
+        >
           <div className="flex gap-4 overflow-x-auto no-scrollbar whitespace-nowrap w-full">
             {Object.entries(audit.market).map(([sym, d]: [string, any]) => {
               const isUp = d.change >= 0;
               return (
                 <div key={sym} className="flex items-center gap-1.5 text-[10px] shrink-0">
-                  <span className="text-gray-500 font-semibold">{sym.replace('/USDT', '')}</span>
-                  <span className="text-white">${formatP(d.price)}</span>
-                  <span className={clsx("font-bold", isUp ? "text-[#00FFB2]" : "text-[#FF4D6D]")}>
+                  <span className="font-semibold" style={{ color: "var(--color-muted)" }}>{sym.replace('/USDT', '')}</span>
+                  <span className="font-bold" style={{ color: "var(--color-text)" }}>${formatP(d.price)}</span>
+                  <span className={clsx("font-bold", isUp ? "text-[#00C176]" : "text-[#F04A5A]")}>
                     {isUp ? "+" : ""}{d.change.toFixed(2)}%
                   </span>
                 </div>
@@ -75,20 +119,25 @@ export function EnterpriseHeader({ audit }: { audit: any }) {
             })}
           </div>
         </div>
+        {/* Status row */}
         <div className="flex items-center justify-between px-3 py-1.5 text-[9px]">
-          <div className="flex items-center gap-1.5 text-gray-500">
-            <Fingerprint size={10} />
+          <div className="flex items-center gap-1" style={{ color: "var(--color-muted)" }}>
+            <Fingerprint size={9} />
             <span>{hhmmss}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-gray-500">
-            <Cpu size={10} className={killSwitchEngaged ? "text-red-500" : "text-[#00FFB2]"} />
+          <div className="flex items-center gap-1" style={{ color: killSwitchEngaged ? "#EF4444" : "var(--color-accent)" }}>
+            <Cpu size={9} />
             <span>{killSwitchEngaged ? 'HALTED' : 'SYNCED'}</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <Wifi size={10} className={mode === 'live' ? "text-[#00FFB2]" : "text-amber-500"} />
-            <span className={mode === 'live' ? "text-[#00FFB2]" : "text-amber-500"}>{mode.toUpperCase()}</span>
-            <span className="text-gray-500">[{activeExchange.toUpperCase()}]</span>
+          <div className="flex items-center gap-1" style={{ color: mode === 'live' ? "var(--color-accent)" : "#F59E0B" }}>
+            <Wifi size={9} />
+            <span>{mode.toUpperCase()} [{activeExchange.toUpperCase()}]</span>
           </div>
+          {toggleTheme && (
+            <button onClick={toggleTheme} style={{ color: "var(--color-muted)" }}>
+              {theme === 'dark' ? <Sun size={11} /> : <Moon size={11} />}
+            </button>
+          )}
         </div>
       </div>
     </div>
