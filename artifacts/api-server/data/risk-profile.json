@@ -1,10 +1,10 @@
 {
   "maxLeverage": 3,
-  "maxPositionSizeUsd": 250,
+  "maxPositionSizeUsd": 10,
   "maxGrossExposureUsd": 1000,
   "maxOpenPositions": 4,
-  "dailyLossLimitUsd": 100,
-  "maxDrawdownPct": 15,
+  "dailyLossLimitUsd": 40335,
+  "maxDrawdownPct": 87,
   "minConfidenceCore": 70,
   "minConfidenceExternal": 85,
   "cooldownSecPerSymbol": 60,
@@ -12,5 +12,5 @@
   "killSwitchEngaged": false,
   "liveTradingArmed": false,
   "executionMode": "paper",
-  "updatedAt": 1777802297577
+  "updatedAt": 1777809073246
 }

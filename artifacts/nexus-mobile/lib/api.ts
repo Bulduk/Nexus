@@ -75,6 +75,8 @@ export interface Signal {
   timestamp: string;
 }
 
+export type ExecutionMode = "paper" | "semi" | "auto_confirm" | "full_auto";
+
 export interface RiskProfile {
   maxLeverage: number;
   maxPositionSizeUsd: number;
@@ -88,6 +90,7 @@ export interface RiskProfile {
   maxAtrPct: number;
   killSwitchEngaged: boolean;
   liveTradingArmed: boolean;
+  executionMode: ExecutionMode;
   updatedAt: number;
 }
 
@@ -98,6 +101,8 @@ export interface RiskStatus {
   gross_exposure_usd: number;
   daily_loss_remaining_usd: number;
   capacity_remaining_usd: number;
+  execution_mode: ExecutionMode;
+  execution_mode_description: string;
 }
 
 export interface OpenPosition {
@@ -126,4 +131,60 @@ export interface LedgerEntry {
   mode?: string;
   agent?: string;
   detail: string;
+}
+
+export interface TradeStatus {
+  live_trading_configured: boolean;
+  configured_exchanges: string[];
+  default_exchange: string | null;
+  note: string;
+}
+
+export interface GuardCheck {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface GuardResult {
+  ok: boolean;
+  rejectedBy?: string;
+  checks: GuardCheck[];
+}
+
+export interface IntentEval {
+  intent: {
+    intentId: string;
+    symbol: string;
+    direction: string;
+    notionalUsd: number;
+    qty: number;
+    price: number;
+    leverage: number;
+  };
+  sizing: {
+    notionalUsd: number;
+    qty: number;
+    kellyFraction: number;
+    reason: string;
+  };
+  guard: GuardResult;
+  dry_run: boolean;
+}
+
+export interface IntentSubmitResult {
+  ok: boolean;
+  mode?: string;
+  intent?: IntentEval["intent"];
+  guard?: GuardResult;
+  order?: { id: string; filled: number; price: number };
+  error?: string;
+  detail?: string;
+}
+
+export interface ModeChangeResult {
+  ok: boolean;
+  mode: ExecutionMode;
+  description: string;
+  profile: RiskProfile;
 }

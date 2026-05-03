@@ -1,4 +1,4 @@
-import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert, TrendingUp, LineChart, ListChecks, Users } from 'lucide-react';
+import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert, TrendingUp, LineChart, ListChecks, Users, MoreHorizontal } from 'lucide-react';
 import { clsx } from 'clsx';
 import { usePersistentStore } from '../../state/persistentStore';
 
@@ -13,6 +13,15 @@ const NAV_ITEMS = [
   { id: 'prediction', icon: LineChart,      label: 'Prediction', subtitle: 'Polymarket' },
   { id: 'trading',    icon: Network,        label: 'Config',     subtitle: 'Exchanges' },
   { id: 'admin',      icon: Settings,       label: 'Admin',      subtitle: 'Vault & Keys' },
+];
+
+// Mobile: show only the 5 most-used tabs
+const MOBILE_NAV = [
+  { id: 'patrol',    icon: TerminalSquare, label: 'Control' },
+  { id: 'signals',   icon: Activity,       label: 'Signals' },
+  { id: 'council',   icon: Users,          label: 'Council' },
+  { id: 'portfolio', icon: Wallet,         label: 'Portfolio' },
+  { id: 'admin',     icon: Settings,       label: 'Admin' },
 ];
 
 export function Sidebar({
@@ -131,8 +140,8 @@ export function MobileBottomNav({
       className="md:hidden fixed bottom-0 left-0 right-0 z-30 backdrop-blur border-t transition-colors duration-200"
       style={{ background: "var(--color-sidebar)", borderColor: "var(--color-border)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
-      <div className="grid grid-cols-8">
-        {NAV_ITEMS.map((item) => {
+      <div className="grid grid-cols-5">
+        {MOBILE_NAV.map((item) => {
           const active = currentTab === item.id;
           const Icon = item.icon;
           const badgeCount = badges[item.id] ?? 0;
@@ -140,14 +149,14 @@ export function MobileBottomNav({
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className="flex flex-col items-center justify-center gap-1 py-2 transition-colors font-mono relative"
+              className="flex flex-col items-center justify-center gap-1 py-2.5 transition-colors font-mono relative"
               style={{ color: active ? "var(--color-accent)" : "var(--color-muted)" }}
             >
-              <Icon size={14} />
-              <span className="text-[7px] font-semibold tracking-tight leading-none">{item.label}</span>
+              <Icon size={16} />
+              <span className="text-[8px] font-semibold tracking-tight leading-none">{item.label}</span>
               {badgeCount > 0 && (
                 <span
-                  className="absolute top-1 right-1 min-w-[14px] h-[14px] flex items-center justify-center rounded-full text-[8px] font-bold px-0.5"
+                  className="absolute top-1.5 right-2 min-w-[14px] h-[14px] flex items-center justify-center rounded-full text-[8px] font-bold px-0.5"
                   style={{ background: "#F59E0B", color: "#000" }}
                 >
                   {badgeCount > 9 ? "9+" : badgeCount}
