@@ -1,8 +1,11 @@
+import { useAuth, useUser } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -88,6 +91,79 @@ const EXEC_MODES: ExecModeDef[] = [
     icon: "activity",
   },
 ];
+
+function AccountCard() {
+  const colors = useColors();
+  const { user } = useUser();
+  const { signOut } = useAuth();
+  const router = useRouter();
+
+  const email = user?.primaryEmailAddress?.emailAddress ?? user?.id ?? "—";
+  const initial = (email[0] ?? "?").toUpperCase();
+
+  const onSignOut = () => {
+    Alert.alert("Çıkış yap", "Hesabından çıkmak istiyor musun?", [
+      { text: "Vazgeç", style: "cancel" },
+      {
+        text: "Çıkış",
+        style: "destructive",
+        onPress: async () => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          // (tabs)/_layout will redirect to /(auth)/sign-in once isSignedIn flips.
+          await signOut();
+        },
+      },
+    ]);
+  };
+
+  return (
+    <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[ss.sectionHeader, { borderBottomColor: colors.border }]}>
+        <Feather name="user" size={14} color="#00C9A7" />
+        <Text style={[ss.sectionTitle, { color: colors.foreground }]}>Hesap</Text>
+      </View>
+      <View style={accStyles.row}>
+        <View style={accStyles.avatar}>
+          <Text style={accStyles.avatarTxt}>{initial}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[accStyles.email, { color: colors.foreground }]} numberOfLines={1}>
+            {email}
+          </Text>
+          <Text style={[accStyles.hint, { color: colors.mutedForeground }]}>
+            Aboneliğini web panelinden yönetebilirsin
+          </Text>
+        </View>
+        <Pressable
+          onPress={onSignOut}
+          style={({ pressed }) => [
+            accStyles.signOut,
+            { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Feather name="log-out" size={14} color="#ff6b6b" />
+          <Text style={accStyles.signOutTxt}>Çıkış</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const accStyles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
+  avatar: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: "#00C9A7",
+    alignItems: "center", justifyContent: "center",
+  },
+  avatarTxt: { color: "#0b1326", fontFamily: "Inter_700Bold", fontSize: 16 },
+  email: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  hint: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+  signOut: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1,
+  },
+  signOutTxt: { color: "#ff6b6b", fontFamily: "Inter_600SemiBold", fontSize: 12 },
+});
 
 function StepRow({ field, value, onChange }: { field: FieldDef; value: number; onChange: (v: number) => void }) {
   const colors = useColors();
@@ -178,6 +254,8 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[ss.title, { color: colors.foreground }]}>Settings</Text>
+
+        <AccountCard />
 
         {/* ── EXECUTION MODE ─────────────────────────────────────── */}
         <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>

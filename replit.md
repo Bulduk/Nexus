@@ -192,7 +192,12 @@ Aynı `/api` backend'ini paylaşıyorlar; ayrım sadece UI'da.
   - Plan gating middleware: `requirePlan("PRO")` — trial bitti + ödeme yok → 402.
   - UI: Web → BillingPanel (mevcut/değiştir/iptal), Mobile → PaywallSheet.
 
-- **F6: Mobile UX Polish** — Clerk Expo wiring + branded login, TradingView lightweight-charts, order book, snap-point sheet, push notifications (Expo), kullanıcı odaklı sade trading akışı (BASIC için "Smart Suggestions", PRO için manual order).
+- **F6: Mobile UX Polish** ⏳ DEVAM EDİYOR
+  - **Mobile Clerk wiring** ✅: `@clerk/expo` `_layout.tsx`'te ClerkProvider + ClerkLoaded + tokenCache. `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` dev script'inde forward ediliyor.
+  - **Branded auth screens** ✅: `app/(auth)/sign-in.tsx` + `sign-up.tsx` (email/password + Türkçe lokalize, e-posta doğrulama 6-haneli kod, koyu Nexus teması, brand yeşili #00C9A7 logo). `(auth)/_layout.tsx` signed-in ise `(tabs)`'e yönlendirir.
+  - **Auth gate** ✅: `(tabs)/_layout.tsx` — `useAuth()` ile `isSignedIn` kontrolü, signed-out ise `(auth)/sign-in`'e redirect. `setAuthTokenGetter(() => getToken())` ile her API çağrısı Clerk JWT Bearer token gönderir; server-side `requireAuth` (zaten Clerk middleware) her iki yolu da destekler.
+  - **Settings → Hesap kartı** ✅: avatar + e-posta + "Çıkış" butonu (confirm dialog + `signOut()`).
+  - Kalan: TradingView lightweight-charts, order book, snap-point sheet, push notifications (Expo), PaywallSheet (web BillingPanel'in mobile karşılığı).
 
 - **F7: Owner Dashboard** — `/api/owner/*` (tüm kullanıcılar, MRR, kill-all, audit log viewer, usage analytics). Web only (mobile'da gizli). Sadece OWNER role.
 
