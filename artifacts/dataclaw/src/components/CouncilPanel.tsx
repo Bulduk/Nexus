@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { Users, Vote, RefreshCw, CheckCircle, XCircle, MinusCircle, ChevronDown, ChevronUp, History } from "lucide-react";
+import { Users, Vote, RefreshCw, CheckCircle, XCircle, MinusCircle, ChevronDown, ChevronUp, History, Zap, AlertTriangle } from "lucide-react";
 import { apiPost, apiGet } from "../lib/api";
 import { clsx } from "clsx";
+import { toast } from "../state/toastStore";
 
 interface CouncilVote {
   agentId: string;
@@ -68,6 +69,8 @@ export default function CouncilPanel() {
   const [history, setHistory] = useState<HistorySession[]>([]);
   const [histTab, setHistTab] = useState<"vote" | "history">("vote");
   const [watchlistSymbols, setWatchlistSymbols] = useState<string[]>(FALLBACK_SYMBOLS);
+  const [executing, setExecuting] = useState(false);
+  const [execResult, setExecResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   useEffect(() => {
     apiGet<{ sessions: HistorySession[] }>("/council/history?limit=10")
@@ -86,6 +89,7 @@ export default function CouncilPanel() {
     setRunning(true);
     setDecision(null);
     setError(null);
+    setExecResult(null);
     try {
       const res = await apiPost<CouncilDecision>("/council/vote", {
         symbol: symbol.toUpperCase(),
@@ -93,10 +97,52 @@ export default function CouncilPanel() {
         context: { symbol, direction, timestamp: new Date().toISOString() },
       });
       setDecision(res);
+      toast({
+        kind: "council",
+        title: `Council → ${res.consensus}: ${res.approved ? "ONAYLANDI" : "REDDEDİLDİ"}`,
+        body: `${res.symbol} ${res.direction} · ${res.voteCount.approve}✓ ${res.voteCount.reject}✗ · %${res.avgConfidence} güven`,
+        durationMs: 7000,
+      });
     } catch (err) {
       setError(String(err));
     } finally {
       setRunning(false);
+    }
+  };
+
+  const executeIntent = async () => {
+    if (!decision || executing) return;
+    setExecuting(true);
+    setExecResult(null);
+    try {
+      const tickerRes = await apiGet<{ tickers: Array<{ price: number; symbol: string }> }>(
+        `/markets/ticker?symbols=${encodeURIComponent(decision.symbol)}`,
+      );
+      const price = tickerRes.tickers[0]?.price ?? 0;
+      await apiPost("/intent/submit", {
+        symbol: decision.symbol,
+        direction: decision.direction,
+        confidence_pct: decision.avgConfidence,
+        price,
+        mode: "paper",
+        agent_source: "council",
+        decision_trace: [
+          `Council ${decision.consensus} vote: ${decision.voteCount.approve}✓ ${decision.voteCount.reject}✗`,
+          decision.finalReason,
+        ],
+      });
+      setExecResult({ ok: true, msg: `${decision.direction} ${decision.symbol} @ $${price.toFixed(2)} — paper ledger'a kaydedildi` });
+      toast({
+        kind: "autoexec",
+        title: `Council Intent Gönderildi`,
+        body: `${decision.direction} ${decision.symbol} @ $${price.toFixed(2)} · ${decision.consensus}`,
+        durationMs: 6000,
+      });
+    } catch (err) {
+      setExecResult({ ok: false, msg: String(err) });
+      toast({ kind: "error", title: "Intent gönderilemedi", body: String(err), durationMs: 5000 });
+    } finally {
+      setExecuting(false);
     }
   };
 
@@ -334,6 +380,44 @@ export default function CouncilPanel() {
               <p className="text-[10px] font-mono" style={{ color: "var(--color-muted)" }}>
                 {decision.finalReason}
               </p>
+
+              {/* ── Execute Intent Bridge ── */}
+              {decision.approved && (decision.consensus === "STRONG" || decision.consensus === "MAJORITY") && (
+                <div className="mt-4 pt-4 border-t flex flex-col gap-2" style={{ borderColor: "var(--color-border)" }}>
+                  <button
+                    onClick={executeIntent}
+                    disabled={executing || !!execResult?.ok}
+                    className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl font-mono text-xs font-bold border transition-all"
+                    style={{
+                      background: execResult?.ok ? "rgba(0,201,167,0.1)" : "rgba(0,255,178,0.08)",
+                      borderColor: execResult?.ok ? "#00C9A7" : "rgba(0,255,178,0.3)",
+                      color: execResult?.ok ? "#00C9A7" : "#00FFB2",
+                      opacity: executing ? 0.7 : 1,
+                    }}
+                  >
+                    {executing ? (
+                      <><RefreshCw size={12} className="animate-spin" /> Emir gönderiliyor…</>
+                    ) : execResult?.ok ? (
+                      <><CheckCircle size={12} /> Emir Gönderildi</>
+                    ) : (
+                      <><Zap size={12} /> Intent Gönder — {decision.direction} {decision.symbol}</>
+                    )}
+                  </button>
+                  {execResult && (
+                    <div
+                      className="text-[9px] font-mono px-3 py-2 rounded-lg border flex items-center gap-2"
+                      style={{
+                        color: execResult.ok ? "#00C9A7" : "#FF4D6D",
+                        borderColor: execResult.ok ? "rgba(0,201,167,0.2)" : "rgba(255,77,109,0.2)",
+                        background: execResult.ok ? "rgba(0,201,167,0.05)" : "rgba(255,77,109,0.05)",
+                      }}
+                    >
+                      {execResult.ok ? <CheckCircle size={10} /> : <AlertTriangle size={10} />}
+                      {execResult.msg}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Individual votes */}

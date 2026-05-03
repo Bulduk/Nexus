@@ -3,6 +3,8 @@ import { usePersistentStore } from "./state/persistentStore";
 import { Sidebar, MobileBottomNav, MobileTopBar } from "./components/layout/Sidebar";
 import { EnterpriseHeader } from "./components/layout/EnterpriseHeader";
 import { useTickers } from "./hooks/useTickers";
+import { usePendingCount } from "./hooks/usePendingCount";
+import ToastContainer from "./components/ToastContainer";
 
 // ── Eager: default tab only — loaded with the initial bundle ──────────────
 import ControlPlane from "./components/ControlPlane";
@@ -99,6 +101,9 @@ export default function App() {
     15_000,
   );
 
+  // ── Pending signals badge (SEMI mod) ─────────────────────────────────────
+  const pendingCount = usePendingCount(5000);
+
   const auditData = useMemo(() => {
     const market: Record<string, { price: number; change: number; vol: string }> = {};
     for (const sym of ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"]) {
@@ -109,7 +114,7 @@ export default function App() {
         vol:    t?.volQuote ?? (loading ? "…" : "—"),
       };
     }
-    return { ...STATIC_AUDIT_SHELL, mode: mode.toUpperCase(), market };
+    return { ...STATIC_AUDIT_SHELL, mode: mode.toUpperCase(), market, tickerLoading: loading };
   }, [tickers, loading, mode]);
 
   void activeExchange;
@@ -120,7 +125,7 @@ export default function App() {
       className="flex h-[100dvh] font-mono overflow-hidden"
       style={{ background: "var(--color-bg)", color: "var(--color-text)" }}
     >
-      <Sidebar currentTab={tab} setTab={setTab} />
+      <Sidebar currentTab={tab} setTab={setTab} badges={{ portfolio: pendingCount }} />
 
       <div className="flex flex-col flex-1 min-w-0">
         <MobileTopBar />
@@ -159,7 +164,8 @@ export default function App() {
         </main>
       </div>
 
-      <MobileBottomNav currentTab={tab} setTab={setTab} />
+      <MobileBottomNav currentTab={tab} setTab={setTab} badges={{ portfolio: pendingCount }} />
+      <ToastContainer />
     </div>
   );
 }

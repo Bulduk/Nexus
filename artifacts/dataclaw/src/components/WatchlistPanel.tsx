@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Trash2, RefreshCw, CheckCircle, XCircle, Eye, EyeOff, TrendingUp, TrendingDown } from "lucide-react";
+import { Plus, Trash2, RefreshCw, CheckCircle, XCircle, Eye, EyeOff, TrendingUp, TrendingDown, Bell, BellOff, X } from "lucide-react";
 import { apiGet, apiPost } from "../lib/api";
 import { clsx } from "clsx";
+import { useAlertsStore, type AlertCondition } from "../state/alertsStore";
 
 interface WatchlistSymbol {
   id: number;
@@ -31,6 +32,132 @@ interface AddResult {
   error?: string;
 }
 
+function AlertRow({ symbol, currentPrice }: { symbol: string; currentPrice?: number }) {
+  const { alerts, addAlert, removeAlert } = useAlertsStore();
+  const [open, setOpen] = useState(false);
+  const [condition, setCondition] = useState<AlertCondition>("above");
+  const [target, setTarget] = useState(currentPrice ? currentPrice.toFixed(2) : "");
+
+  const symbolAlerts = alerts.filter((a) => a.symbol === symbol);
+  const activeAlerts = symbolAlerts.filter((a) => !a.firedAt);
+  const firedAlerts = symbolAlerts.filter((a) => a.firedAt);
+
+  const requestNotifPermission = () => {
+    if ("Notification" in window && Notification.permission === "default") {
+      void Notification.requestPermission();
+    }
+  };
+
+  const submit = () => {
+    const price = parseFloat(target);
+    if (!price || price <= 0) return;
+    requestNotifPermission();
+    addAlert(symbol, condition, price);
+    setTarget(currentPrice ? currentPrice.toFixed(2) : "");
+    setOpen(false);
+  };
+
+  return (
+    <div>
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          className={clsx(
+            "p-1.5 rounded-lg transition-colors",
+            activeAlerts.length > 0 ? "text-amber-400" : "text-gray-500 hover:text-gray-300"
+          )}
+          title={activeAlerts.length > 0 ? `${activeAlerts.length} aktif alarm` : "Fiyat alarmı ekle"}
+        >
+          {activeAlerts.length > 0 ? <Bell size={12} /> : <BellOff size={12} />}
+        </button>
+        {activeAlerts.length > 0 && (
+          <span className="text-[9px] text-amber-400 font-bold font-mono">{activeAlerts.length}</span>
+        )}
+      </div>
+
+      {open && (
+        <div className="absolute right-4 mt-1 z-50 bg-[#0A0C14] border border-white/15 rounded-xl shadow-2xl p-3 w-64">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] font-bold text-gray-300 uppercase tracking-wider">{symbol} Alarm</span>
+            <button onClick={() => setOpen(false)} className="text-gray-500 hover:text-white">
+              <X size={12} />
+            </button>
+          </div>
+
+          {/* Add new alert */}
+          <div className="flex gap-1 mb-2">
+            <select
+              value={condition}
+              onChange={(e) => setCondition(e.target.value as AlertCondition)}
+              className="flex-none bg-black/60 border border-white/10 rounded px-2 py-1 text-[10px] text-white"
+            >
+              <option value="above">≥ üzeri</option>
+              <option value="below">≤ altı</option>
+            </select>
+            <input
+              type="number"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder="Fiyat"
+              onKeyDown={(e) => e.key === "Enter" && submit()}
+              className="flex-1 bg-black/60 border border-white/10 rounded px-2 py-1 text-[10px] text-white font-mono"
+            />
+            <button
+              onClick={submit}
+              disabled={!target}
+              className="px-2 py-1 bg-amber-500/15 border border-amber-500/30 text-amber-400 rounded text-[10px] font-bold hover:bg-amber-500/25 disabled:opacity-40"
+            >
+              Ekle
+            </button>
+          </div>
+
+          {currentPrice && (
+            <div className="text-[9px] text-gray-500 mb-2 font-mono">
+              Mevcut: ${currentPrice.toFixed(2)}
+            </div>
+          )}
+
+          {/* Active alerts */}
+          {activeAlerts.length > 0 && (
+            <div className="flex flex-col gap-1 mb-1">
+              {activeAlerts.map((a) => (
+                <div key={a.id} className="flex items-center justify-between bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1">
+                  <span className="text-[10px] font-mono text-amber-400">
+                    {a.condition === "above" ? "≥" : "≤"} ${a.targetPrice.toLocaleString()}
+                  </span>
+                  <button onClick={() => removeAlert(a.id)} className="text-gray-500 hover:text-red-400">
+                    <X size={10} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Fired alerts */}
+          {firedAlerts.length > 0 && (
+            <div className="flex flex-col gap-1">
+              {firedAlerts.map((a) => (
+                <div key={a.id} className="flex items-center justify-between bg-white/5 border border-white/10 rounded px-2 py-1">
+                  <span className="text-[10px] font-mono text-gray-500 line-through">
+                    {a.condition === "above" ? "≥" : "≤"} ${a.targetPrice.toLocaleString()} ✓
+                  </span>
+                  <button onClick={() => removeAlert(a.id)} className="text-gray-500 hover:text-red-400">
+                    <X size={10} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {symbolAlerts.length === 0 && (
+            <div className="text-[9px] text-gray-500 text-center py-1">Henüz alarm yok</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function WatchlistPanel() {
   const [symbols, setSymbols] = useState<WatchlistSymbol[]>([]);
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
@@ -40,6 +167,8 @@ export default function WatchlistPanel() {
   const [adding, setAdding] = useState(false);
   const [lastResult, setLastResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+
+  const checkPrices = useAlertsStore((s) => s.checkPrices);
 
   const loadSymbols = useCallback(async () => {
     setLoading(true);
@@ -57,20 +186,23 @@ export default function WatchlistPanel() {
     setPricesLoading(true);
     try {
       const data = await apiGet<{ prices: Record<string, PriceData> }>("/watchlist/prices");
-      setPrices(data.prices ?? {});
+      const p = data.prices ?? {};
+      setPrices(p);
+      const priceMap: Record<string, number> = {};
+      for (const [sym, pd] of Object.entries(p)) priceMap[sym] = pd.price;
+      checkPrices(priceMap);
     } catch {
       // ignore
     } finally {
       setPricesLoading(false);
     }
-  }, []);
+  }, [checkPrices]);
 
   useEffect(() => {
     void loadSymbols();
     void loadPrices();
   }, [loadSymbols, loadPrices]);
 
-  // Fiyatları 30 saniyede bir yenile
   useEffect(() => {
     const i = setInterval(loadPrices, 30_000);
     return () => clearInterval(i);
@@ -152,7 +284,7 @@ export default function WatchlistPanel() {
           </button>
         </div>
         <p className="text-[10px] font-mono" style={{ color: "var(--color-muted)" }}>
-          {symbols.length} sembol · {enabledCount} aktif · 30s fiyat güncellemesi
+          {symbols.length} sembol · {enabledCount} aktif · 30s fiyat güncellemesi · <Bell size={9} className="inline" /> alarm desteği
         </p>
       </div>
 
@@ -240,7 +372,7 @@ export default function WatchlistPanel() {
                 return (
                   <div
                     key={sym.id}
-                    className={clsx("grid grid-cols-[auto_1fr_auto_auto_auto] gap-2 px-4 py-3 items-center transition-colors", !sym.enabled && "opacity-40")}
+                    className={clsx("grid grid-cols-[auto_1fr_auto_auto_auto] gap-2 px-4 py-3 items-center transition-colors relative", !sym.enabled && "opacity-40")}
                     style={{ background: "var(--color-bg)" }}
                   >
                     {/* Icon */}
@@ -297,7 +429,8 @@ export default function WatchlistPanel() {
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5">
+                      <AlertRow symbol={sym.symbol} currentPrice={p?.price} />
                       <button
                         onClick={() => handleToggle(sym.symbol, sym.enabled)}
                         className="p-1.5 rounded-lg transition-colors"
@@ -380,6 +513,7 @@ export default function WatchlistPanel() {
           <p className="mt-1">• "PEPE" → "PEPE/USDT" otomatik normalize · Binance'da doğrulama</p>
           <p>• Fiyatlar KuCoin'den 30 saniyede bir güncellenir</p>
           <p>• Deaktif (göz ikonu) sinyal üretimini durdurur, listede kalır</p>
+          <p>• <Bell size={9} className="inline" /> Alarm ikonu ile fiyat alarmı kur — tetiklenince toast + browser bildirimi</p>
         </div>
       </div>
     </div>
