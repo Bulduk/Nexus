@@ -44,10 +44,22 @@ function isTrialExpired(sub: Subscription | null): boolean {
   return new Date(sub.trialEndsAt).getTime() < Date.now();
 }
 
+function isPeriodExpired(sub: Subscription | null): boolean {
+  if (!sub) return false;
+  // Trialing subscriptions are gated by trialEndsAt instead of currentPeriodEnd.
+  if (sub.status === "trialing") return isTrialExpired(sub);
+  // Active / past_due crypto and Stripe subs MUST have a non-expired period.
+  if (!sub.currentPeriodEnd) return false; // no period set yet (e.g. just created) → don't expire
+  return new Date(sub.currentPeriodEnd).getTime() < Date.now();
+}
+
 function isPaidActive(sub: Subscription | null): boolean {
   if (!sub) return false;
-  // Stripe statuses we consider "entitled".
-  return ["active", "trialing", "past_due"].includes(sub.status);
+  if (!["active", "trialing", "past_due"].includes(sub.status)) return false;
+  // Crypto buys a fixed period; once that ends, entitlement is revoked even
+  // if status is still "active" (no recurring webhook to flip it).
+  if (isPeriodExpired(sub)) return false;
+  return true;
 }
 
 async function loadActivePlan(userId: string): Promise<CacheEntry> {

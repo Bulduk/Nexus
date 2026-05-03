@@ -102,6 +102,39 @@ export const usageMeterTable = pgTable(
 );
 export type UsageMeter = typeof usageMeterTable.$inferSelect;
 
+/**
+ * Idempotency log for NOWPayments crypto webhooks (IPN). The unique index on
+ * `paymentId` guarantees that a replay of the same `payment_id` (whether by
+ * NOWPayments retry or attacker replay of a signed payload) cannot extend
+ * the subscription period twice.
+ */
+export const cryptoPaymentEventsTable = pgTable(
+  "crypto_payment_events",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").references(() => usersTable.id, { onDelete: "set null" }),
+    provider: text("provider").notNull().default("nowpayments"),
+    paymentId: text("payment_id").notNull(),
+    invoiceId: text("invoice_id"),
+    orderId: text("order_id").notNull(),
+    paymentStatus: text("payment_status").notNull(),
+    planId: text("plan_id"),
+    interval: text("interval"),
+    priceAmount: numeric("price_amount", { precision: 12, scale: 2 }),
+    priceCurrency: text("price_currency"),
+    payAmount: numeric("pay_amount", { precision: 30, scale: 10 }),
+    payCurrency: text("pay_currency"),
+    payload: jsonb("payload").notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    paymentIdIdx: uniqueIndex("crypto_payment_events_payment_id_idx").on(t.provider, t.paymentId),
+    userIdx: index("crypto_payment_events_user_idx").on(t.userId),
+    orderIdx: index("crypto_payment_events_order_idx").on(t.orderId),
+  }),
+);
+export type CryptoPaymentEvent = typeof cryptoPaymentEventsTable.$inferSelect;
+
 export const billingEventsTable = pgTable(
   "billing_events",
   {

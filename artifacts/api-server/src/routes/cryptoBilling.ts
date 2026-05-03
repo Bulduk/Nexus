@@ -6,6 +6,7 @@ import {
   db,
   subscriptionsTable,
   subscriptionPlansTable,
+  cryptoPaymentEventsTable,
 } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import { invalidatePlanCache } from "../middlewares/requirePlan";
@@ -158,84 +159,150 @@ router.post("/billing/crypto/ipn", async (req, res) => {
   const planId = parts[2]!;
   const interval = parts[3] as "monthly" | "yearly";
 
-  if (!NP_COMPLETED_STATUSES.includes(payload.payment_status)) {
-    // Still log non-completed states for visibility, but don't activate.
-    req.log?.info(
-      { orderId: payload.order_id, status: payload.payment_status },
-      "NOWPayments IPN: status not completed",
-    );
-    res.status(200).json({ received: true, status: payload.payment_status });
+  // Always durably record the IPN event for audit (and as the source of
+  // idempotency). The unique (provider, payment_id) index ensures replays
+  // of the same NOWPayments payment cannot extend the period twice.
+  const paymentIdStr = String(payload.payment_id ?? "");
+  if (!paymentIdStr) {
+    res.status(400).json({ error: "Missing payment_id" });
     return;
   }
 
-  // Activate / extend subscription
-  const planRows = await db
-    .select()
-    .from(subscriptionPlansTable)
-    .where(eq(subscriptionPlansTable.id, planId))
-    .limit(1);
-  if (!planRows[0]) {
-    res.status(200).json({ received: true, ignored: `plan ${planId} not found` });
-    return;
-  }
+  // Activate / extend subscription INSIDE a transaction with the idempotency
+  // insert. If the unique index trips, we treat the event as a duplicate and
+  // return 200 (NOWPayments expects 200 to stop retries).
+  let activated = false;
+  let duplicate = false;
+  try {
+    await db.transaction(async (tx) => {
+      try {
+        await tx.insert(cryptoPaymentEventsTable).values({
+          id: randomUUID(),
+          userId,
+          provider: "nowpayments",
+          paymentId: paymentIdStr,
+          invoiceId: payload.invoice_id ? String(payload.invoice_id) : null,
+          orderId: String(payload.order_id),
+          paymentStatus: payload.payment_status,
+          planId,
+          interval,
+          priceAmount: payload.price_amount != null ? String(payload.price_amount) : null,
+          priceCurrency: payload.price_currency ?? null,
+          payAmount: payload.actually_paid != null
+            ? String(payload.actually_paid)
+            : payload.pay_amount != null
+              ? String(payload.pay_amount)
+              : null,
+          payCurrency: payload.pay_currency ?? null,
+          payload: payload as unknown as object,
+        });
+      } catch (err: any) {
+        const msg = String(err?.message ?? err);
+        if (msg.includes("crypto_payment_events_payment_id_idx") || err?.code === "23505") {
+          duplicate = true;
+          return; // exit transaction without mutating subscription
+        }
+        throw err;
+      }
 
-  const newPeriodEnd = periodEnd(interval);
-  const existing = await db
-    .select()
-    .from(subscriptionsTable)
-    .where(eq(subscriptionsTable.userId, userId))
-    .limit(1);
+      if (!NP_COMPLETED_STATUSES.includes(payload.payment_status)) {
+        // Logged for visibility but not entitlement-affecting.
+        return;
+      }
 
-  const metadata = {
-    ...((existing[0]?.metadata as Record<string, unknown> | null) ?? {}),
-    crypto: {
-      provider: "nowpayments",
-      lastInvoiceId: String(payload.invoice_id ?? ""),
-      lastPaymentId: String(payload.payment_id ?? ""),
-      lastPaidAt: new Date().toISOString(),
-      lastAmount: payload.actually_paid ?? payload.pay_amount ?? null,
-      lastCurrency: payload.pay_currency ?? null,
-    },
-  };
+      const planRows = await tx
+        .select()
+        .from(subscriptionPlansTable)
+        .where(eq(subscriptionPlansTable.id, planId))
+        .limit(1);
+      if (!planRows[0]) return;
 
-  if (existing[0]) {
-    await db
-      .update(subscriptionsTable)
-      .set({
-        planId,
-        status: "active",
-        billingInterval: interval,
-        currency: String(payload.price_currency ?? "USD").toUpperCase(),
-        amount: String(payload.price_amount ?? "0"),
-        currentPeriodStart: new Date(),
-        currentPeriodEnd: newPeriodEnd,
-        cancelAtPeriodEnd: false,
-        canceledAt: null,
-        metadata,
-      })
-      .where(eq(subscriptionsTable.id, existing[0].id));
-  } else {
-    await db.insert(subscriptionsTable).values({
-      id: randomUUID(),
-      userId,
-      planId,
-      status: "active",
-      billingInterval: interval,
-      currency: String(payload.price_currency ?? "USD").toUpperCase(),
-      amount: String(payload.price_amount ?? "0"),
-      currentPeriodStart: new Date(),
-      currentPeriodEnd: newPeriodEnd,
-      metadata,
+      const existing = await tx
+        .select()
+        .from(subscriptionsTable)
+        .where(eq(subscriptionsTable.userId, userId))
+        .limit(1);
+
+      // Anchor extension on the GREATER of (now, existing currentPeriodEnd)
+      // so consecutive crypto purchases stack instead of overwriting.
+      const now = Date.now();
+      const existingEnd = existing[0]?.currentPeriodEnd
+        ? new Date(existing[0].currentPeriodEnd).getTime()
+        : 0;
+      const anchor = Math.max(now, existingEnd);
+      const intervalMs =
+        interval === "yearly" ? 365 * 24 * 3600 * 1000 : 30 * 24 * 3600 * 1000;
+      const newPeriodEnd =
+        existingEnd > now && existing[0]?.planId === planId
+          ? new Date(anchor + intervalMs) // stack same-plan renewal
+          : periodEnd(interval); // fresh purchase / plan change
+
+      const metadata = {
+        ...((existing[0]?.metadata as Record<string, unknown> | null) ?? {}),
+        crypto: {
+          provider: "nowpayments",
+          lastInvoiceId: String(payload.invoice_id ?? ""),
+          lastPaymentId: paymentIdStr,
+          lastPaidAt: new Date().toISOString(),
+          lastAmount: payload.actually_paid ?? payload.pay_amount ?? null,
+          lastCurrency: payload.pay_currency ?? null,
+        },
+      };
+
+      if (existing[0]) {
+        await tx
+          .update(subscriptionsTable)
+          .set({
+            planId,
+            status: "active",
+            billingInterval: interval,
+            currency: String(payload.price_currency ?? "USD").toUpperCase(),
+            amount: String(payload.price_amount ?? "0"),
+            currentPeriodStart: new Date(),
+            currentPeriodEnd: newPeriodEnd,
+            cancelAtPeriodEnd: false,
+            canceledAt: null,
+            metadata,
+          })
+          .where(eq(subscriptionsTable.id, existing[0].id));
+      } else {
+        await tx.insert(subscriptionsTable).values({
+          id: randomUUID(),
+          userId,
+          planId,
+          status: "active",
+          billingInterval: interval,
+          currency: String(payload.price_currency ?? "USD").toUpperCase(),
+          amount: String(payload.price_amount ?? "0"),
+          currentPeriodStart: new Date(),
+          currentPeriodEnd: newPeriodEnd,
+          metadata,
+        });
+      }
+
+      activated = true;
     });
+  } catch (err: any) {
+    req.log?.error({ err: err?.message, orderId: payload.order_id }, "NOWPayments IPN tx failed");
+    res.status(500).json({ error: "IPN processing failed" });
+    return;
   }
 
-  invalidatePlanCache(userId);
+  if (duplicate) {
+    req.log?.info({ paymentId: paymentIdStr }, "NOWPayments IPN duplicate, ignored");
+    res.status(200).json({ received: true, duplicate: true });
+    return;
+  }
 
-  req.log?.info(
-    { userId, planId, interval, orderId: payload.order_id },
-    "NOWPayments crypto subscription activated",
-  );
-  res.status(200).json({ received: true, activated: true });
+  if (activated) {
+    invalidatePlanCache(userId);
+    req.log?.info(
+      { userId, planId, interval, orderId: payload.order_id },
+      "NOWPayments crypto subscription activated",
+    );
+  }
+
+  res.status(200).json({ received: true, activated, status: payload.payment_status });
 });
 
 export default router;
