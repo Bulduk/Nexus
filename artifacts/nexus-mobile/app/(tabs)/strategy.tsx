@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { apiGet, apiPost } from "@/lib/api";
+import AgentChatSheet from "@/components/AgentChatSheet";
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 const TIMEFRAMES = ["15m", "1h", "4h", "1d"];
@@ -125,9 +126,9 @@ export default function StrategyScreen() {
   ] as const;
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 180 }}
       refreshControl={<RefreshControl refreshing={strLoading} onRefresh={() => refetch()} />}
     >
       {/* Header */}
@@ -397,6 +398,11 @@ export default function StrategyScreen() {
         </View>
       )}
     </ScrollView>
+    <AgentChatSheet
+      pageId="strategy"
+      pageContext="Strategy sayfası — bot kütüphanesi, çok-ajan swarm analizi, backtest motoru"
+    />
+    </View>
   );
 }
 

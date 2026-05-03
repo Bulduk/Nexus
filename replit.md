@@ -20,6 +20,18 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
 
+## Mobile Nav (5 tabs — nexus-mobile)
+
+- **Nexus** (index.tsx) — NEXUS PRIME AI chat terminal (ControlPlane). Boot mesajı, 4-ajan chip bar, quick commands ([SCAN] [ROUTE] [REPORT] [COUNCIL] [RISK]), POST /api/chat.
+- **Sinyaller** (signals.tsx) — Sinyal tarama, mevcut
+- **Kurul** (council.tsx) — 4-ajan Council oylama, POST /api/council/vote, agent vote cards, history
+- **Portföy** (portfolio.tsx) — Pozisyonlar, ARM/KILL switch
+- **Daha Fazla** (more.tsx) — Dashboard stats + nav grid (Strateji, Prediction, Ledger, Ayarlar)
+
+Hidden tabs (tabBarButton: null, accessible via router.push): strategy, prediction, ledger, settings
+
+**AgentChatSheet** (`components/AgentChatSheet.tsx`) — Her sayfada floating ⚡ FAB + bottom sheet AI chat. POST /api/chat with pageContext injection. Kritik anahtar kelime detection (yellow warning banner).
+
 ## Artifacts
 
 - **api-server** (`artifacts/api-server`) — Express 5 backend at `/api`.

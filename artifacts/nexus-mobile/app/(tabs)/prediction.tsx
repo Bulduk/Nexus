@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { apiGet, apiPost } from "@/lib/api";
+import AgentChatSheet from "@/components/AgentChatSheet";
 
 interface PredictionMarket {
   id: string;
@@ -99,9 +100,9 @@ export default function PredictionScreen() {
   const markets = data?.markets ?? [];
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 180 }}
       refreshControl={
         <RefreshControl
           refreshing={isRefetching}
@@ -213,6 +214,11 @@ export default function PredictionScreen() {
         )}
       </View>
     </ScrollView>
+    <AgentChatSheet
+      pageId="prediction"
+      pageContext="Prediction sayfası — Polymarket tahmin piyasaları, kripto tahminleri"
+    />
+    </View>
   );
 }
 

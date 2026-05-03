@@ -12,32 +12,24 @@ function NativeTabLayout() {
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="index">
-        <Icon sf={{ default: "chart.bar", selected: "chart.bar.fill" }} />
-        <Label>Dashboard</Label>
+        <Icon sf={{ default: "bolt", selected: "bolt.fill" }} />
+        <Label>Nexus</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="signals">
         <Icon sf={{ default: "waveform.path", selected: "waveform.path" }} />
-        <Label>Signals</Label>
+        <Label>Sinyaller</Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="strategy">
-        <Icon sf={{ default: "chart.xyaxis.line", selected: "chart.xyaxis.line" }} />
-        <Label>Strategy</Label>
+      <NativeTabs.Trigger name="council">
+        <Icon sf={{ default: "person.3", selected: "person.3.fill" }} />
+        <Label>Kurul</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="portfolio">
         <Icon sf={{ default: "creditcard", selected: "creditcard.fill" }} />
-        <Label>Portfolio</Label>
+        <Label>Portföy</Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="prediction">
-        <Icon sf={{ default: "scope", selected: "scope" }} />
-        <Label>Prediction</Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="ledger">
-        <Icon sf={{ default: "list.bullet.clipboard", selected: "list.bullet.clipboard.fill" }} />
-        <Label>Ledger</Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="settings">
-        <Icon sf={{ default: "gearshape", selected: "gearshape.fill" }} />
-        <Label>Settings</Label>
+      <NativeTabs.Trigger name="more">
+        <Icon sf={{ default: "square.grid.2x2", selected: "square.grid.2x2.fill" }} />
+        <Label>Daha Fazla</Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -79,19 +71,19 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Dashboard",
+          title: "Nexus",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="chart.bar.fill" tintColor={color} size={21} />
+              <SymbolView name="bolt.fill" tintColor={color} size={21} />
             ) : (
-              <Feather name="bar-chart-2" size={20} color={color} />
+              <Feather name="zap" size={20} color={color} />
             ),
         }}
       />
       <Tabs.Screen
         name="signals"
         options={{
-          title: "Signals",
+          title: "Sinyaller",
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="waveform.path" tintColor={color} size={21} />
@@ -101,21 +93,21 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="strategy"
+        name="council"
         options={{
-          title: "Strategy",
+          title: "Kurul",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="chart.xyaxis.line" tintColor={color} size={21} />
+              <SymbolView name="person.3.fill" tintColor={color} size={21} />
             ) : (
-              <Feather name="trending-up" size={20} color={color} />
+              <Feather name="users" size={20} color={color} />
             ),
         }}
       />
       <Tabs.Screen
         name="portfolio"
         options={{
-          title: "Portfolio",
+          title: "Portföy",
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="creditcard.fill" tintColor={color} size={21} />
@@ -125,40 +117,32 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="prediction"
+        name="more"
         options={{
-          title: "Prediction",
+          title: "Daha Fazla",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="scope" tintColor={color} size={21} />
+              <SymbolView name="square.grid.2x2.fill" tintColor={color} size={21} />
             ) : (
-              <Feather name="crosshair" size={20} color={color} />
+              <Feather name="grid" size={20} color={color} />
             ),
         }}
+      />
+      <Tabs.Screen
+        name="strategy"
+        options={{ title: "Strategy", tabBarButton: () => null }}
+      />
+      <Tabs.Screen
+        name="prediction"
+        options={{ title: "Prediction", tabBarButton: () => null }}
       />
       <Tabs.Screen
         name="ledger"
-        options={{
-          title: "Ledger",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="list.bullet.clipboard.fill" tintColor={color} size={21} />
-            ) : (
-              <Feather name="list" size={20} color={color} />
-            ),
-        }}
+        options={{ title: "Ledger", tabBarButton: () => null }}
       />
       <Tabs.Screen
         name="settings"
-        options={{
-          title: "Settings",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="gearshape.fill" tintColor={color} size={21} />
-            ) : (
-              <Feather name="settings" size={20} color={color} />
-            ),
-        }}
+        options={{ title: "Settings", tabBarButton: () => null }}
       />
     </Tabs>
   );
