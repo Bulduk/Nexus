@@ -126,4 +126,46 @@ Consensus: majority vote direction + averaged confidence.
 - `Dockerfile` — multi-stage build (node:24-slim, API server)
 - `docker-compose.yml` — services: api (8080), web (nginx 3000), proxy (80/443)
 - `docs/vps-requirements.md` — full Hostinger K2 setup guide with nginx SSL, .env template, freqtrade/hummingbot comparison table
-- Minimum VPS: 2 vCPU, 4GB RAM, 40GB NVMe (Hostinger KVM2 recommended: 2vCPU/8GB/100GB)
+- Minimum VPS: 2 vCPU, 4GB RAM, 40GB NVMe
+- **Önerilen** (Binance erişimi için): Hetzner CX22 Frankfurt €4.5/ay veya Contabo VPS S Almanya €4.5/ay
+
+## SaaS Dönüşüm Master Plan (8 Faz)
+
+**Vizyon:** Multi-tenant ücretli abonelik sistemi. Kullanıcılar üye olur, kendi Binance key'leriyle trade eder, OWNER (siz) full kontrol panel.
+
+**Roller:** OWNER (siz, full sistem) · ADMIN (tenant admin) · PRO_USER (canlı trade) · BASIC_USER (paper-only)
+
+**Ücretlendirme** (3 currency × 2 interval):
+| Tier | USD/ay | EUR/ay | TRY/ay | Trial |
+|---|---|---|---|---|
+| FREE | $0 | €0 | ₺0 | 7 gün, paper-only |
+| PRO | $49 | €45 | ₺1.499 | — |
+| ELITE | $149 | €139 | ₺4.499 | — |
+| ENTERPRISE | $999 | €899 | ₺29.999 | white-label |
+
+Tablolar (subscription_plans): seed edildi, Stripe price ID'leri F5'te eklenecek.
+
+### Faz Durumu
+
+- **F1: DB Migration** ✅ TAMAMLANDI
+  - 4 yeni schema dosyası: `auth.ts` (users, user_sessions, user_invites), `billing.ts` (subscription_plans, subscriptions, usage_meter, billing_events), `vault.ts` (exchange_keys — AES-256-GCM encrypted), `audit.ts` (audit_log)
+  - Mevcut `trading.ts` tablolarına nullable `user_id` + index eklendi (geriye uyumlu)
+  - 18 tablo total, drizzle-kit push-force başarılı
+  - 4 plan seed edildi (FREE/PRO/ELITE/ENTERPRISE) USD/EUR/TRY fiyatlarıyla
+  - Schema barrel: `import { usersTable, subscriptionsTable, exchangeKeysTable, auditLogTable } from "@workspace/db"`
+
+- **F2: Clerk Auth** ⏭️ SIRADA
+  - Clerk integration (web + mobile + API middleware)
+  - Webhook → users tablosu sync
+  - Trial: 7 gün otomatik FREE plan
+
+- **F3: API Authorization**
+  - `requireAuth` middleware tüm 14 route'a
+  - Tenant scoping (`WHERE user_id = req.user.id`)
+  - JSON dosyalar (`positions.json`, `risk-profile.json`, `ledger.jsonl`) → DB'ye full migrate
+
+- **F4: User Vault** — kullanıcı kendi Binance key'ini girer (encrypted), trading o key ile yapılır
+- **F5: Stripe Subscriptions** — checkout, webhook → plan/usage sync, gating
+- **F6: Mobile UX Polish** — TradingView lightweight-charts, order book, snap-point sheet
+- **F7: Owner Dashboard** — tüm kullanıcılar, MRR, kill-all, audit log viewer
+- **F8: Live Trade Hardening + VPS Deploy** — OCO orders, reconciliation, Hetzner Frankfurt deploy guide
