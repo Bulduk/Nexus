@@ -175,6 +175,31 @@ export default function BillingPanel() {
     }
   };
 
+  const cryptoCheckout = async (tier: string) => {
+    const planId = tier.toLowerCase();
+    const key = `crypto-${planId}-${interval}`;
+    setActioning(key);
+    setError(null);
+    try {
+      const r = await fetch("/api/billing/crypto/invoice", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId, interval, currency }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.url) {
+        setError(d.error || d.detail || "Kripto fatura oluşturulamadı");
+        return;
+      }
+      window.location.href = d.url;
+    } catch (err: any) {
+      setError(err?.message || "Kripto fatura hatası");
+    } finally {
+      setActioning(null);
+    }
+  };
+
   const openPortal = async () => {
     setActioning("portal");
     try {
@@ -419,20 +444,32 @@ export default function BillingPanel() {
                   )}
                 </button>
 
-                {config?.cryptoEnabled && !isCurrent && (
-                  <button
-                    disabled
-                    className="w-full py-2 rounded-lg font-mono text-[10px] flex items-center justify-center gap-2 opacity-60"
-                    style={{
-                      border: "1px dashed var(--color-border)",
-                      color: "var(--color-muted)",
-                    }}
-                    title="Yakında: NOWPayments ile USDT/BTC ödeme"
-                  >
-                    <Bitcoin size={12} />
-                    Kripto ile Öde (yakında)
-                  </button>
-                )}
+                {config?.cryptoEnabled && !isCurrent && tier && (() => {
+                  const cryptoKey = `crypto-${tier.toLowerCase()}-${interval}`;
+                  const busy = actioning === cryptoKey;
+                  return (
+                    <button
+                      onClick={() => cryptoCheckout(tier)}
+                      disabled={busy}
+                      className="w-full py-2 rounded-lg font-mono text-[10px] flex items-center justify-center gap-2 transition-all disabled:opacity-50 hover:opacity-90"
+                      style={{
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-text)",
+                        background: "rgba(247, 147, 26, 0.06)",
+                      }}
+                      title="NOWPayments ile BTC / USDT (TRC20) / ETH ile öde"
+                    >
+                      {busy ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <>
+                          <Bitcoin size={12} />
+                          Kripto ile Öde (BTC / USDT)
+                        </>
+                      )}
+                    </button>
+                  );
+                })()}
               </div>
             );
           })}

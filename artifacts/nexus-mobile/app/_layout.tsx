@@ -18,6 +18,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import PaywallSheet from "@/components/PaywallSheet";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -87,6 +88,7 @@ export default function RootLayout() {
               <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0b1326" }}>
                 <KeyboardProvider>
                   <RootLayoutNav />
+                  <PaywallSheet />
                 </KeyboardProvider>
               </GestureHandlerRootView>
             </QueryClientProvider>

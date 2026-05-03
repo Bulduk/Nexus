@@ -1,9 +1,11 @@
 import { Router, type IRouter } from "express";
 import { requireAuth } from "../middlewares/requireAuth";
+import { attachPlan } from "../middlewares/requirePlan";
 import healthRouter from "./health";
 import meRouter from "./me";
 import vaultRouter from "./vault";
 import billingRouter from "./billing";
+import cryptoBillingRouter from "./cryptoBilling";
 import marketsRouter from "./markets";
 import chatRouter from "./chat";
 import agentsRouter from "./agents";
@@ -29,18 +31,21 @@ router.use(newsRouter);
 // ─── Authenticated routes (lazy user upsert + 7-day FREE trial) ──────────
 router.use(meRouter);
 router.use(billingRouter);
-router.use(requireAuth, vaultRouter);
-router.use(requireAuth, chatRouter);
-router.use(requireAuth, agentsRouter);
-router.use(requireAuth, signalsRouter);
-router.use(requireAuth, tradeRouter);
-router.use(requireAuth, adminRouter);
-router.use(requireAuth, intentRouter);
-router.use(requireAuth, riskRouter);
-router.use(requireAuth, ledgerRouter);
-router.use(requireAuth, strategyRouter);
-router.use(requireAuth, predictionRouter);
-router.use(requireAuth, watchlistRouter);
-router.use(requireAuth, councilRouter);
+router.use(cryptoBillingRouter);
+// All authed routers get `attachPlan` so per-endpoint `requirePlan(...)` checks
+// can short-circuit on req.activeTier without re-querying the DB.
+router.use(requireAuth, attachPlan, vaultRouter);
+router.use(requireAuth, attachPlan, chatRouter);
+router.use(requireAuth, attachPlan, agentsRouter);
+router.use(requireAuth, attachPlan, signalsRouter);
+router.use(requireAuth, attachPlan, tradeRouter);
+router.use(requireAuth, attachPlan, adminRouter);
+router.use(requireAuth, attachPlan, intentRouter);
+router.use(requireAuth, attachPlan, riskRouter);
+router.use(requireAuth, attachPlan, ledgerRouter);
+router.use(requireAuth, attachPlan, strategyRouter);
+router.use(requireAuth, attachPlan, predictionRouter);
+router.use(requireAuth, attachPlan, watchlistRouter);
+router.use(requireAuth, attachPlan, councilRouter);
 
 export default router;

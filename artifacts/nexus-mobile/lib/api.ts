@@ -20,10 +20,60 @@ async function authHeaders(): Promise<Record<string, string>> {
   }
 }
 
+// ── Paywall (402) global handler ─────────────────────────────────────────────
+export interface PaywallDetail {
+  currentTier: string;
+  requiredTier: string;
+  trialExpired: boolean;
+  message: string;
+}
+
+export class PaywallError extends Error {
+  detail: PaywallDetail;
+  constructor(detail: PaywallDetail) {
+    super(detail.message);
+    this.name = "PaywallError";
+    this.detail = detail;
+  }
+}
+
+type PaywallListener = (d: PaywallDetail) => void;
+const paywallListeners = new Set<PaywallListener>();
+export function onPaywall(listener: PaywallListener): () => void {
+  paywallListeners.add(listener);
+  return () => paywallListeners.delete(listener);
+}
+
+function emitPaywall(d: PaywallDetail): void {
+  for (const l of paywallListeners) {
+    try { l(d); } catch { /* swallow */ }
+  }
+}
+
+async function maybePaywall(res: Response): Promise<PaywallDetail | null> {
+  if (res.status !== 402) return null;
+  try {
+    const data = await res.clone().json();
+    if (data?.requiresUpgrade) {
+      const detail: PaywallDetail = {
+        currentTier: data.currentTier ?? "FREE",
+        requiredTier: data.requiredTier ?? "PRO",
+        trialExpired: !!data.trialExpired,
+        message: data.message ?? "Plan upgrade required",
+      };
+      emitPaywall(detail);
+      return detail;
+    }
+  } catch { /* parse error */ }
+  return null;
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const url = `${getBase()}${path}`;
   const headers = { Accept: "application/json", ...(await authHeaders()) };
   const res = await fetch(url, { headers });
+  const pw = await maybePaywall(res);
+  if (pw) throw new PaywallError(pw);
   if (!res.ok) throw new Error(`HTTP ${res.status} — ${path}`);
   return res.json() as Promise<T>;
 }
@@ -40,7 +90,9 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
     headers,
     body: JSON.stringify(body),
   });
-  const data = await res.json();
+  const pw = await maybePaywall(res);
+  if (pw) throw new PaywallError(pw);
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = data as { error?: string };
     throw new Error(err.error ?? `HTTP ${res.status}`);

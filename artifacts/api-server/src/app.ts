@@ -38,6 +38,18 @@ app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 
 app.use(cors({ credentials: true, origin: true }));
 
+// NOWPayments IPN MUST be registered before express.json() — needs raw Buffer
+// for HMAC-SHA512 signature verification.
+app.post(
+  "/api/billing/crypto/ipn",
+  express.raw({ type: "application/json" }),
+  (req, res, next) => {
+    // Defer to the router-level handler in cryptoBilling.ts. We just need
+    // express.raw() to have populated req.body as a Buffer for verification.
+    next();
+  },
+);
+
 // Stripe webhook MUST be registered before express.json() — needs raw Buffer
 app.post(
   "/api/stripe/webhook",

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
+import { requirePlan } from "../middlewares/requirePlan";
 
 const router = Router();
 const GAMMA_API = "https://gamma-api.polymarket.com";
@@ -47,7 +48,7 @@ router.get("/prediction/markets", async (req, res) => {
   }
 });
 
-router.post("/prediction/interpret", async (req, res) => {
+router.post("/prediction/interpret", requirePlan("PRO"), async (req, res) => {
   const { markets } = req.body as { markets?: any[] };
   if (!Array.isArray(markets) || markets.length === 0) {
     return res.status(400).json({ error: "markets array required" });
