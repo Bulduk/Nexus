@@ -1,8 +1,13 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "eQAVqQyxRn5qhVTmqcmTT"
 uri = "file://artifacts/nexus-mobile/assets/images/icon.png"
 type = "image"
 title = "generated_image"
+
+[[outputs]]
+id = "fcH-nrXQ7I16RX0EhrOnr"
+uri = "file://SISTEM_RAPORU.md"
+type = "text"
+title = "Nexus / Dataclaw — Detaylı Sistem Raporu"
