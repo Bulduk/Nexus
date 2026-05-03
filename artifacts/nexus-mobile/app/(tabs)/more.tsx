@@ -9,10 +9,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
 import { apiGet, type RiskStatus, type OhlcvResp, type ExecutionMode } from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
 import TradeSheet from "@/components/TradeSheet";
@@ -81,9 +81,8 @@ interface NavCard {
 
 export default function MoreScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const router = useRouter();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
   const [tradeOpen, setTradeOpen] = useState(false);
 
   const { data: riskStatus } = useQuery<RiskStatus>({
@@ -117,7 +116,7 @@ export default function MoreScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: insets.bottom + 180 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.chatSheetClearance }]}
         showsVerticalScrollIndicator={false}
       >
         <Text style={[styles.title, { color: colors.foreground }]}>Daha Fazla</Text>

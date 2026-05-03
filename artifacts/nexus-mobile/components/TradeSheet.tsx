@@ -23,7 +23,9 @@ import {
   type IntentEval,
   type IntentSubmitResult,
   type GuardCheck,
+  type RiskStatus,
 } from "@/lib/api";
+import OrderBook from "@/components/OrderBook";
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT"];
 
@@ -55,10 +57,24 @@ export default function TradeSheet({ visible, onClose }: Props) {
 
   const [symbol, setSymbol] = useState("BTC/USDT");
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
+  const [orderType, setOrderType] = useState<"market" | "limit">("market");
   const [notionalStr, setNotionalStr] = useState("100");
+  const [limitPriceStr, setLimitPriceStr] = useState("");
   const [evalResult, setEvalResult] = useState<IntentEval | null>(null);
   const [tradeResult, setTradeResult] = useState<IntentSubmitResult | null>(null);
   const [liveConfirmOpen, setLiveConfirmOpen] = useState(false);
+  const [showBook, setShowBook] = useState(false);
+
+  const { data: riskStatus } = useQuery<RiskStatus>({
+    queryKey: ["risk-status"],
+    queryFn: () => apiGet<RiskStatus>("/risk/status"),
+    enabled: visible,
+    staleTime: 8000,
+  });
+  // Equity proxy: capacity_remaining + gross_exposure ≈ effective trading equity
+  const equity = riskStatus
+    ? Math.max(100, (riskStatus.capacity_remaining_usd ?? 0) + (riskStatus.gross_exposure_usd ?? 0))
+    : 10000;
 
   const { data: ohlcv } = useQuery<OhlcvResp>({
     queryKey: ["ohlcv-trade", symbol],
@@ -75,10 +91,27 @@ export default function TradeSheet({ visible, onClose }: Props) {
   });
 
   const candles = ohlcv?.candles ?? [];
-  const price = candles[candles.length - 1]?.close ?? 0;
+  const marketPrice = candles[candles.length - 1]?.close ?? 0;
+  const limitPrice = Number(limitPriceStr) || 0;
+  const price = orderType === "limit" && limitPrice > 0 ? limitPrice : marketPrice;
   const notional = Math.max(1, Number(notionalStr) || 0);
   const qty = price > 0 ? notional / price : 0;
   const isBinance = tradeStatus?.live_trading_configured ?? false;
+
+  // % size buttons (equity'nin %'si)
+  const pickPct = useCallback((pct: number) => {
+    const usd = (equity * pct) / 100;
+    setNotionalStr(usd.toFixed(0));
+    setEvalResult(null);
+    Haptics.selectionAsync();
+  }, [equity]);
+
+  const useMidPrice = useCallback(() => {
+    if (marketPrice > 0) {
+      setLimitPriceStr(marketPrice.toFixed(marketPrice >= 1 ? 2 : 4));
+      Haptics.selectionAsync();
+    }
+  }, [marketPrice]);
 
   const evalMutation = useMutation({
     mutationFn: () =>
@@ -88,7 +121,7 @@ export default function TradeSheet({ visible, onClose }: Props) {
         confidence_pct: 75,
         price: price > 0 ? price : 1,
         notional_usd: notional,
-        equity_usd: 10000,
+        equity_usd: equity,
         leverage: 1,
       }),
     onSuccess: (res) => {
@@ -110,10 +143,12 @@ export default function TradeSheet({ visible, onClose }: Props) {
         confidence_pct: 75,
         price: price > 0 ? price : 1,
         notional_usd: notional,
-        equity_usd: 10000,
+        equity_usd: equity,
         leverage: 1,
         mode,
         agent_source: "patron_mobile",
+        order_type: orderType,
+        limit_price: orderType === "limit" ? limitPrice : undefined,
       }),
     onSuccess: (res) => {
       setTradeResult(res);
@@ -217,8 +252,12 @@ export default function TradeSheet({ visible, onClose }: Props) {
                 </View>
               </View>
               <View style={styles.priceBox}>
-                <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>GÜNCEL FİYAT</Text>
-                <Text style={[styles.priceTxt, { color: colors.foreground }]}>{priceFmt(price)}</Text>
+                <Pressable onPress={() => setShowBook((v) => !v)} hitSlop={8}>
+                  <Text style={[styles.sectionLabel, { color: showBook ? "#00FFB2" : colors.mutedForeground }]}>
+                    {orderType === "limit" ? "MID FİYAT" : "GÜNCEL FİYAT"} {showBook ? "▲" : "▼"}
+                  </Text>
+                </Pressable>
+                <Text style={[styles.priceTxt, { color: colors.foreground }]}>{priceFmt(marketPrice)}</Text>
                 {qty > 0 && price > 0 && (
                   <Text style={[styles.qtyTxt, { color: colors.mutedForeground }]}>
                     ≈ {qty.toFixed(6)} {symbol.split("/")[0]}
@@ -226,6 +265,57 @@ export default function TradeSheet({ visible, onClose }: Props) {
                 )}
               </View>
             </View>
+
+            {/* Order type toggle */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>EMİR TİPİ</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {(["market", "limit"] as const).map((t) => {
+                  const active = t === orderType;
+                  return (
+                    <Pressable
+                      key={t}
+                      onPress={() => { setOrderType(t); setEvalResult(null); Haptics.selectionAsync(); if (t === "limit" && !limitPriceStr && marketPrice > 0) setLimitPriceStr(marketPrice.toFixed(marketPrice >= 1 ? 2 : 4)); }}
+                      style={[styles.sideBtn, { borderColor: active ? "#00FFB266" : colors.border, backgroundColor: active ? "#00FFB214" : "transparent" }]}
+                    >
+                      <Feather name={t === "market" ? "zap" : "target"} size={13} color={active ? "#00FFB2" : colors.mutedForeground} />
+                      <Text style={[styles.sideTxt, { color: active ? "#00FFB2" : colors.mutedForeground, fontFamily: active ? "Inter_700Bold" : "Inter_500Medium" }]}>
+                        {t === "market" ? "MARKET" : "LIMIT"}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {orderType === "limit" && (
+              <View style={styles.section}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>LIMIT FİYAT</Text>
+                  <Pressable onPress={useMidPrice} hitSlop={8}>
+                    <Text style={{ fontSize: 10, color: "#00FFB2", fontFamily: "Inter_600SemiBold" }}>MID FİYATI KULLAN</Text>
+                  </Pressable>
+                </View>
+                <View style={[styles.amtRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                  <Text style={[styles.dollarSign, { color: colors.mutedForeground }]}>$</Text>
+                  <TextInput
+                    value={limitPriceStr}
+                    onChangeText={(v) => { setLimitPriceStr(v.replace(/[^0-9.]/g, "")); setEvalResult(null); }}
+                    keyboardType="decimal-pad"
+                    style={[styles.amtInput, { color: colors.foreground }]}
+                    placeholder={marketPrice > 0 ? marketPrice.toFixed(2) : "0.00"}
+                    placeholderTextColor={colors.mutedForeground}
+                  />
+                  <Text style={[styles.usdLabel, { color: colors.mutedForeground }]}>USDT</Text>
+                </View>
+              </View>
+            )}
+
+            {showBook && (
+              <View style={styles.section}>
+                <OrderBook symbol={symbol} depth={8} />
+              </View>
+            )}
 
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>TUTAR (USD)</Text>
@@ -252,6 +342,20 @@ export default function TradeSheet({ visible, onClose }: Props) {
                   </Pressable>
                 ))}
               </View>
+              <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+                {[25, 50, 75, 100].map((p) => (
+                  <Pressable
+                    key={p}
+                    onPress={() => pickPct(p)}
+                    style={[styles.presetBtn, { borderColor: "#A78BFA44", backgroundColor: "#A78BFA0F", flex: 1, alignItems: "center" }]}
+                  >
+                    <Text style={[styles.presetTxt, { color: "#A78BFA", fontFamily: "Inter_700Bold" }]}>{p}%</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={{ fontSize: 9, color: colors.mutedForeground, marginTop: 4, fontFamily: "Inter_400Regular" }}>
+                % butonları equity'nin yüzdesini kullanır (~${equity.toFixed(0)})
+              </Text>
             </View>
 
             <Pressable

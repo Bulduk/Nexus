@@ -10,9 +10,9 @@ import {
   View,
   ScrollView,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
 import { apiGet, type LedgerEntry } from "@/lib/api";
 
 const TYPE_COLORS: Record<string, string> = {
@@ -70,12 +70,10 @@ function EntryRow({ entry }: { entry: LedgerEntry }) {
 
 export default function LedgerScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const qc = useQueryClient();
   const [filter, setFilter] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   const { data } = useQuery<{ entries: LedgerEntry[] }>({
     queryKey: ["ledger"],
@@ -95,7 +93,7 @@ export default function LedgerScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 12, borderBottomColor: colors.border }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 12, borderBottomColor: colors.border }]}>
         <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>Ledger</Text>
         <Text style={[styles.count, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>{filtered.length} entries</Text>
       </View>
@@ -130,7 +128,7 @@ export default function LedgerScreen() {
         data={filtered}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => <EntryRow entry={item} />}
-        contentContainerStyle={[styles.list, { paddingBottom: bottomPad + 80 }]}
+        contentContainerStyle={[styles.list, { paddingBottom: insets.contentBottom }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00FFB2" />}
         scrollEnabled={!!filtered.length}
         ListEmptyComponent={

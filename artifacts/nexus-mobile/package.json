@@ -60,6 +60,8 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
-    "@shopify/flash-list": "^2.0.2"
+    "@shopify/flash-list": "^2.0.2",
+    "expo-device": "~8.0.10",
+    "expo-notifications": "~0.32.17"
   }
 }

@@ -128,7 +128,7 @@ export default function StrategyScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView
-      contentContainerStyle={{ paddingBottom: insets.bottom + 180 }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 180 } /* TODO: migrate to useScreenInsets */}
       refreshControl={<RefreshControl refreshing={strLoading} onRefresh={() => refetch()} />}
     >
       {/* Header */}

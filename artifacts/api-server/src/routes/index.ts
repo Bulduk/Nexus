@@ -20,6 +20,7 @@ import newsRouter from "./news";
 import predictionRouter from "./prediction";
 import watchlistRouter from "./watchlist";
 import councilRouter from "./council";
+import pushRouter from "./push";
 
 const router: IRouter = Router();
 
@@ -47,5 +48,6 @@ router.use(requireAuth, attachPlan, strategyRouter);
 router.use(requireAuth, attachPlan, predictionRouter);
 router.use(requireAuth, attachPlan, watchlistRouter);
 router.use(requireAuth, attachPlan, councilRouter);
+router.use(requireAuth, attachPlan, pushRouter);
 
 export default router;

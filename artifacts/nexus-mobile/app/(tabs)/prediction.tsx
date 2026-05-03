@@ -10,9 +10,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
 import { apiGet, apiPost } from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
 
@@ -75,7 +75,7 @@ function VolumeBadge({ vol }: { vol: number }) {
 }
 
 export default function PredictionScreen() {
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const colors = useColors();
   const [showInterp, setShowInterp] = useState(false);
 
@@ -102,7 +102,7 @@ export default function PredictionScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView
-      contentContainerStyle={{ paddingBottom: insets.bottom + 180 }}
+      contentContainerStyle={{ paddingBottom: insets.chatSheetClearance }}
       refreshControl={
         <RefreshControl
           refreshing={isRefetching}

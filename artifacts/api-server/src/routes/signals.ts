@@ -7,6 +7,44 @@ import { eq, desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { loadRiskProfile } from "../lib/risk";
 import { randomUUID } from "node:crypto";
+import { pushTokensTable } from "@workspace/db";
+import { sendExpoPush } from "./push";
+
+const PUSH_DEDUP_MS = 5 * 60 * 1000;
+const _pushDedup = new Map<string, number>();
+
+async function fanOutSignalPush(signal: RealSignal, grade: "A" | "B" | "C" | "D"): Promise<void> {
+  try {
+    const key = `${signal.symbol}|${signal.direction}|${grade}`;
+    const now = Date.now();
+    const last = _pushDedup.get(key) ?? 0;
+    if (now - last < PUSH_DEDUP_MS) return;
+    _pushDedup.set(key, now);
+    // Map'i sınırlı tutmak için aşırıya kaçarsa eski kayıtları temizle
+    if (_pushDedup.size > 256) {
+      for (const [k, ts] of _pushDedup) if (now - ts > PUSH_DEDUP_MS) _pushDedup.delete(k);
+    }
+
+    const isHighGrade = grade === "A";
+    const rows = await db
+      .select()
+      .from(pushTokensTable)
+      .where(eq(pushTokensTable.enabled, true));
+    const tokens = rows
+      .filter((r) => r.notifySignals)
+      .filter((r) => isHighGrade || r.signalLevel === "all")
+      .map((r) => r.token);
+    if (tokens.length === 0) return;
+    const arrow = signal.direction === "LONG" ? "↑" : "↓";
+    await sendExpoPush(tokens, {
+      title: `${grade}-grade ${signal.symbol} ${arrow}`,
+      body: `${signal.direction} · conf ${signal.confidence}% · entry $${signal.price.toFixed(signal.price >= 1 ? 2 : 4)}`,
+      data: { type: "signal", symbol: signal.symbol, grade, direction: signal.direction },
+    });
+  } catch (err) {
+    logger.warn({ err }, "signal push fan-out failed");
+  }
+}
 
 const router: IRouter = Router();
 
@@ -195,6 +233,12 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
         trace: signal.trace as unknown as Record<string, unknown>,
       })
       .catch((err) => logger.warn({ err }, "signal DB persist failed"));
+
+    // Push fan-out — dedup'lı: aynı symbol+direction+grade için 5 dakikada bir
+    // tek bildirim gider. /signals/snapshot|stream gibi read endpoint'leri her
+    // çağrıda buildSignalForSymbol'u tetiklediğinden bu dedup zorunlu — yoksa
+    // herhangi bir auth'lu istemci global push spam'i tetikleyebilirdi.
+    void fanOutSignalPush(signal, grade);
 
     // SEMI mod: onay kuyruğuna ekle
     try {

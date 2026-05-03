@@ -13,9 +13,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
+import { usePushSettings, unregisterDeviceForPush } from "@/lib/push";
 import {
   apiGet,
   apiPost,
@@ -109,6 +110,8 @@ function AccountCard() {
         style: "destructive",
         onPress: async () => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          // Push token'ı pasifleştir ki bu cihaza artık bildirim gitmesin.
+          try { await unregisterDeviceForPush(); } catch { /* ignore */ }
           // (tabs)/_layout will redirect to /(auth)/sign-in once isSignedIn flips.
           await signOut();
         },
@@ -195,10 +198,9 @@ function StepRow({ field, value, onChange }: { field: FieldDef; value: number; o
 
 export default function SettingsScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const qc = useQueryClient();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const push = usePushSettings();
   const [local, setLocal] = useState<Partial<RiskProfile>>({});
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
@@ -250,7 +252,7 @@ export default function SettingsScreen() {
   return (
     <View style={[ss.root, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={[ss.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
+        contentContainerStyle={[ss.content, { paddingTop: insets.top + 12, paddingBottom: insets.chatSheetClearance }]}
         showsVerticalScrollIndicator={false}
       >
         <Text style={[ss.title, { color: colors.foreground }]}>Settings</Text>
@@ -384,6 +386,111 @@ export default function SettingsScreen() {
           )}
         </View>
 
+        {/* ── PUSH BİLDİRİMLERİ ──────────────────────────────────── */}
+        <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[ss.sectionHeader, { borderBottomColor: colors.border }]}>
+            <Feather name="bell" size={14} color="#A78BFA" />
+            <Text style={[ss.sectionTitle, { color: colors.foreground }]}>Push Bildirimleri</Text>
+            {push.token && (
+              <View style={[ss.lockBadge, { borderColor: "#00FFB244", backgroundColor: "#00FFB214" }]}>
+                <Feather name="check" size={10} color="#00FFB2" />
+                <Text style={[ss.lockText, { color: "#00FFB2" }]}>BAĞLI</Text>
+              </View>
+            )}
+          </View>
+
+          {push.isWeb ? (
+            <Text style={[ss.desc, { color: colors.mutedForeground }]}>
+              Push bildirimleri sadece iOS/Android cihazlarda çalışır. Mobil uygulamayı indir.
+            </Text>
+          ) : !push.token ? (
+            <View style={{ padding: 14, gap: 10 }}>
+              <Text style={[ss.desc, { color: colors.mutedForeground, padding: 0 }]}>
+                Sinyaller, fill'ler ve council kararları için anlık bildirim al.
+              </Text>
+              <Pressable
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); push.enable(); }}
+                disabled={push.busy}
+                style={[ss.saveBtn, { backgroundColor: "#A78BFA", margin: 0, opacity: push.busy ? 0.6 : 1, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 }]}
+              >
+                {push.busy
+                  ? <ActivityIndicator size="small" color="#000" />
+                  : <Feather name="bell" size={14} color="#000" />}
+                <Text style={[ss.saveBtnText, { color: "#000" }]}>
+                  {push.permission === "denied" ? "İzin Reddedildi — Tekrar Dene" : "Bildirimleri Etkinleştir"}
+                </Text>
+              </Pressable>
+              {push.permission === "denied" && (
+                <Text style={[ss.desc, { color: "#FF4D6D", padding: 0, fontSize: 11 }]}>
+                  ⚠ Sistem ayarlarından bildirim iznini açman gerekebilir.
+                </Text>
+              )}
+            </View>
+          ) : (
+            <>
+              {([
+                ["notifySignals", "Sinyaller", "Yeni A/A+ sinyaller", "radio"],
+                ["notifyFills", "Emir Fill'leri", "Live emir gerçekleşince", "check-square"],
+                ["notifyCouncil", "Council Kararları", "4-ajan onay/red", "users"],
+              ] as const).map(([key, label, desc, icon]) => {
+                const value = push.prefs[key];
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => { Haptics.selectionAsync(); push.updatePref(key, !value); }}
+                    style={[ss.stepRow, { borderBottomColor: colors.border }]}
+                  >
+                    <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <Feather name={icon as any} size={14} color={value ? "#00FFB2" : colors.mutedForeground} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[ss.stepLabel, { color: colors.foreground, flex: 0 }]}>{label}</Text>
+                        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Inter_400Regular", marginTop: 1 }}>{desc}</Text>
+                      </View>
+                    </View>
+                    <View style={[styles_toggle.track, { backgroundColor: value ? "#00FFB244" : colors.border }]}>
+                      <View style={[styles_toggle.thumb, { backgroundColor: value ? "#00FFB2" : colors.mutedForeground, transform: [{ translateX: value ? 18 : 0 }] }]} />
+                    </View>
+                  </Pressable>
+                );
+              })}
+              <View style={[ss.stepRow, { borderBottomColor: colors.border }]}>
+                <Text style={[ss.stepLabel, { color: colors.mutedForeground }]}>Sinyal Seviyesi</Text>
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  {(["high_grade_only", "all"] as const).map((lv) => {
+                    const active = push.prefs.signalLevel === lv;
+                    return (
+                      <Pressable
+                        key={lv}
+                        onPress={() => { Haptics.selectionAsync(); push.updatePref("signalLevel", lv); }}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: active ? "#A78BFA77" : colors.border,
+                          backgroundColor: active ? "#A78BFA14" : "transparent",
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, color: active ? "#A78BFA" : colors.mutedForeground, fontFamily: active ? "Inter_700Bold" : "Inter_500Medium", letterSpacing: 0.5 }}>
+                          {lv === "high_grade_only" ? "A/A+ ONLY" : "ALL"}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              <Pressable
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); push.test(); }}
+                disabled={push.busy}
+                style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 14, opacity: push.busy ? 0.6 : 1 }}
+              >
+                <Feather name="send" size={12} color="#A78BFA" />
+                <Text style={{ color: "#A78BFA", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>Test Bildirimi Gönder</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+
         {/* ── EXCHANGE VAULT ────────────────────────────────────── */}
         <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={[ss.sectionHeader, { borderBottomColor: colors.border }]}>
@@ -479,4 +586,9 @@ const ss = StyleSheet.create({
   infoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   infoLabel: { fontSize: 13, fontFamily: "Inter_400Regular" },
   infoVal: { fontSize: 13, fontFamily: "Inter_500Medium" },
+});
+
+const styles_toggle = StyleSheet.create({
+  track: { width: 38, height: 20, borderRadius: 10, padding: 1, justifyContent: "center" },
+  thumb: { width: 18, height: 18, borderRadius: 9 },
 });
