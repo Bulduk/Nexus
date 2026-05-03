@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../lib/supabaseClient";
+import ExchangeKeysPanel from "./ExchangeKeysPanel";
 
 function usePersistentState<T>(key: string, initialValue: T): [T, React.Dispatch<React.SetStateAction<T>>] {
   const [state, setState] = useState<T>((() => {
@@ -1785,6 +1786,7 @@ export default function AdminPanel({ forceSection }: { forceSection?: string } =
   };
 
   const NAV = [
+    {id:"exchange-vault", icon:"🔐", label:"Borsa Vault"},
     {id:"nasa",     icon:"🧠", label:"NASA (Vault)"},
     {id:"crewai",   icon:"🤖", label:"CrewAI"},
     {id:"freqtrade",icon:"📈", label:"Freqtrade"},
@@ -1874,6 +1876,7 @@ export default function AdminPanel({ forceSection }: { forceSection?: string } =
 
       {/* Content */}
       <div style={{flex:1,overflowY:"auto",padding:"16px 16px"}}>
+        {currentSection==="exchange-vault" && <ExchangeKeysPanel />}
         {currentSection==="nasa"     && <NasaSection     vault={vault}     setVault={setVault}/>}
         {currentSection==="crewai"   && <CrewAISection   agents={agents}   setAgents={setAgents} models={models} setModels={setModels}/>}
         {currentSection==="freqtrade"&& <FreqtradeSection cfg={freqtradeCfg} setCfg={setFreqtradeCfg}/>}

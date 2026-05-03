@@ -154,18 +154,28 @@ Tablolar (subscription_plans): seed edildi, Stripe price ID'leri F5'te eklenecek
   - 4 plan seed edildi (FREE/PRO/ELITE/ENTERPRISE) USD/EUR/TRY fiyatlarıyla
   - Schema barrel: `import { usersTable, subscriptionsTable, exchangeKeysTable, auditLogTable } from "@workspace/db"`
 
-- **F2: Clerk Auth** ⏭️ SIRADA
-  - Clerk integration (web + mobile + API middleware)
-  - Webhook → users tablosu sync
-  - Trial: 7 gün otomatik FREE plan
+- **F2: Clerk Auth** ✅
+  - Web: ClerkProvider + Wouter + branded Nexus dark theme + Türkçe lokalizasyon
+  - API middleware: `clerkProxyMiddleware` + `clerkMiddleware` mounted before body parsers
+  - Lazy user upsert (ilk authenticated request'te DB'ye eklenir, 30s cache)
+  - Trial: 7 gün otomatik FREE plan; `OWNER_EMAILS` env → otomatik OWNER + ENTERPRISE
+  - Mobile Clerk wiring → F6'ya ertelendi
 
-- **F3: API Authorization**
-  - `requireAuth` middleware tüm 14 route'a
-  - Tenant scoping (`WHERE user_id = req.user.id`)
-  - JSON dosyalar (`positions.json`, `risk-profile.json`, `ledger.jsonl`) → DB'ye full migrate
+- **F3: API Authorization** ✅
+  - `requireAuth` middleware: chat/agents/signals/trade/vault → 401 if no auth
+  - Public: `/api/healthz`, `/api/markets/*`, `/api/news`
+  - `GET /api/me` → user + subscription + plan
+  - UserBadge bileşeni (avatar + plan rozeti + dropdown) header'a entegre
 
-- **F4: User Vault** — kullanıcı kendi Binance key'ini girer (encrypted), trading o key ile yapılır
-- **F5: Stripe Subscriptions** — checkout, webhook → plan/usage sync, gating
+- **F4: User Vault** ✅
+  - AES-256-GCM şifreleme (`VAULT_ENCRYPTION_KEY` shared env'de, 32-byte base64)
+  - `routes/vault.ts`: GET/POST/DELETE `/api/vault/keys` + POST `/api/vault/keys/:id/verify`
+  - Verify: CCXT ile fetchBalance → bakiye coin sayısı + last_verified_at güncellenir
+  - UI: AdminPanel'e "Borsa Vault" tab + form (Binance/Bybit/OKX/KuCoin, testnet toggle, passphrase)
+  - `getDecryptedUserKey(userId, exchange)` helper exported → trade.ts entegrasyonu için hazır
+  - Güvenlik sertleştirmesi (architect bulguları sonrası): verify endpoint'inde per-key 15s cooldown + per-user 6/min limit (429), OWNER promotion artık `email_verified=true` zorunlu, auth cache TTL 30s→15s
+
+- **F5: Stripe Subscriptions** ⏭️ SIRADA — checkout, webhook → plan/usage sync, gating (USD/EUR/TRY)
 - **F6: Mobile UX Polish** — TradingView lightweight-charts, order book, snap-point sheet
 - **F7: Owner Dashboard** — tüm kullanıcılar, MRR, kill-all, audit log viewer
 - **F8: Live Trade Hardening + VPS Deploy** — OCO orders, reconciliation, Hetzner Frankfurt deploy guide

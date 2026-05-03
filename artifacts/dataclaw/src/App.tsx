@@ -1,171 +1,208 @@
-import { lazy, Suspense, useMemo, useState, useEffect } from "react";
-import { usePersistentStore } from "./state/persistentStore";
-import { Sidebar, MobileBottomNav, MobileTopBar } from "./components/layout/Sidebar";
-import { EnterpriseHeader } from "./components/layout/EnterpriseHeader";
-import { useTickers } from "./hooks/useTickers";
-import { usePendingCount } from "./hooks/usePendingCount";
-import ToastContainer from "./components/ToastContainer";
+import { useEffect, useRef } from "react";
+import {
+  ClerkProvider,
+  SignIn,
+  SignUp,
+  Show,
+  useClerk,
+} from "@clerk/react";
+import { publishableKeyFromHost } from "@clerk/react/internal";
+import { shadcn } from "@clerk/themes";
+import {
+  Switch,
+  Route,
+  Redirect,
+  useLocation,
+  Router as WouterRouter,
+} from "wouter";
+import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { queryClient } from "./lib/queryClient";
+import AppShell from "./AppShell";
 
-// ── Eager: default tab only — loaded with the initial bundle ──────────────
-import ControlPlane from "./components/ControlPlane";
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
 
-// ── Lazy: all other tabs — fetched only when first activated ──────────────
-const AdminPanel      = lazy(() => import("./components/AdminPanel"));
-const PortfolioPanel  = lazy(() => import("./components/PortfolioPanel"));
-const SignalEngine    = lazy(() => import("./components/SignalEngine"));
-const StrategyPanel   = lazy(() => import("./components/StrategyPanel"));
-const AgentsPanel     = lazy(() => import("./components/AgentsPanel"));
-const PredictionPanel = lazy(() => import("./components/PredictionPanel"));
-const WatchlistPanel  = lazy(() => import("./components/WatchlistPanel"));
-const CouncilPanel    = lazy(() => import("./components/CouncilPanel"));
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
-function TabLoader() {
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function stripBase(path: string): string {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || "/"
+    : path;
+}
+
+if (!clerkPubKey) {
+  throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in environment");
+}
+
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: "clerk",
+  options: {
+    logoPlacement: "inside" as const,
+    logoLinkUrl: basePath || "/",
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: "#00FFB2",
+    colorForeground: "#dae2fd",
+    colorMutedForeground: "rgba(218, 226, 253, 0.65)",
+    colorDanger: "#ff4d6d",
+    colorBackground: "#0f1a30",
+    colorInput: "#0b1326",
+    colorInputForeground: "#dae2fd",
+    colorNeutral: "rgba(218, 226, 253, 0.18)",
+    fontFamily:
+      'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace',
+    borderRadius: "10px",
+  },
+  elements: {
+    rootBox: "w-full flex justify-center",
+    cardBox:
+      "bg-[#0f1a30] border border-[rgba(218,226,253,0.12)] rounded-2xl w-[440px] max-w-full overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.55)]",
+    card: "!shadow-none !border-0 !bg-transparent !rounded-none !p-8",
+    footer:
+      "!shadow-none !border-0 !bg-transparent !rounded-none !px-8 !py-6",
+    main: "gap-4",
+    headerTitle: "text-[#dae2fd] text-2xl font-semibold tracking-tight",
+    headerSubtitle:
+      "text-[rgba(218,226,253,0.65)] text-sm tracking-wide uppercase font-mono",
+    socialButtonsBlockButton:
+      "!bg-[#0b1326] !border-[rgba(218,226,253,0.18)] !text-[#dae2fd] hover:!bg-[#162242] transition-colors",
+    socialButtonsBlockButtonText:
+      "text-[#dae2fd] font-medium tracking-wide",
+    formFieldLabel:
+      "text-[rgba(218,226,253,0.85)] text-xs uppercase tracking-widest font-mono",
+    formFieldInput:
+      "!bg-[#0b1326] !border-[rgba(218,226,253,0.18)] !text-[#dae2fd] focus:!border-[#00FFB2] focus:!ring-1 focus:!ring-[#00FFB2]",
+    formButtonPrimary:
+      "!bg-[#00FFB2] !text-[#0b1326] hover:!bg-[#00e6a0] !font-bold tracking-wide uppercase",
+    footerAction: "text-center",
+    footerActionLink:
+      "text-[#00FFB2] hover:text-[#00e6a0] font-semibold underline-offset-4 hover:underline",
+    footerActionText: "text-[rgba(218,226,253,0.65)] text-sm",
+    dividerLine: "!bg-[rgba(218,226,253,0.18)]",
+    dividerText:
+      "text-[rgba(218,226,253,0.65)] text-xs uppercase tracking-widest font-mono",
+    identityPreviewEditButton: "text-[#00FFB2] hover:text-[#00e6a0]",
+    formFieldSuccessText: "text-[#00FFB2] text-sm",
+    alert: "!bg-[#1a0f1a] !border-[#ff4d6d] !text-[#ff4d6d]",
+    alertText: "text-[#ff4d6d] text-sm",
+    otpCodeFieldInput:
+      "!bg-[#0b1326] !border-[rgba(218,226,253,0.18)] !text-[#dae2fd]",
+    formFieldRow: "gap-2",
+    logoBox: "flex justify-center mb-4",
+    logoImage: "h-10 w-auto",
+  },
+};
+
+function SignInPage() {
   return (
-    <div className="flex-1 flex items-center justify-center min-h-[300px]">
-      <div className="flex flex-col items-center gap-3">
-        <div
-          className="w-9 h-9 rounded-full border-2 border-t-transparent animate-spin"
-          style={{ borderColor: "var(--color-accent)", borderTopColor: "transparent" }}
-        />
-        <span
-          className="text-[10px] tracking-widest uppercase font-mono"
-          style={{ color: "var(--color-muted)" }}
-        >
-          Yükleniyor
-        </span>
-      </div>
+    <div className="flex min-h-[100dvh] items-center justify-center bg-[#0b1326] px-4 py-8">
+      <SignIn
+        routing="path"
+        path={`${basePath}/sign-in`}
+        signUpUrl={`${basePath}/sign-up`}
+        fallbackRedirectUrl={`${basePath}/`}
+      />
     </div>
   );
 }
 
-const STATIC_AUDIT_SHELL = {
-  version: "5.0.0",
-  mode: "REAL_DATA",
-  modules: {
-    ccxt:      { status: "OK",       version: "4.5.x" },
-    anthropic: { status: "OK",       install: "@anthropic-ai/sdk via Replit AI" },
-    crewai:    { status: "EMULATED", install: "in-app orchestration" },
-    fastapi:   { status: "REPLACED", version: "Express 5" },
-    coremem:   { status: "OK",       version: "localStorage persist" },
-  },
-  signals: {
-    orderbook: { symbol: "BTC/USDT", imbalance: 0, bias: "—" },
-    funding:   { symbol: "BTC/USDT", rate: 0, bias: "—" },
-    arbitrage: { symbol: "BTC/USDT", spread_pct: 0, opportunity: false },
-    sentiment: { BTC: 0, ETH: 0, SOL: 0 },
-    freqtrade: { signal: "—", confidence: 0, strategy: "n/a" },
-    mirofish:  { direction: "LONG", confidence: 0, entry: 0, tp: 0, sl: 0, rr: 0, approval: false },
-  },
-};
-
-export default function App() {
-  const [tab, setTab] = useState("patrol");
-  const { mode, activeExchange, killSwitchEngaged } = usePersistentStore();
-
-  // ── Theme ──────────────────────────────────────────────────────────────
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
-    const saved =
-      typeof window !== "undefined"
-        ? (window.localStorage.getItem("nexus-theme") as "light" | "dark") ?? "light"
-        : "light";
-    if (typeof document !== "undefined") {
-      document.documentElement.setAttribute("data-theme", saved);
-    }
-    return saved;
-  });
-
-  const toggleTheme = () =>
-    setTheme((t) => {
-      const next = t === "light" ? "dark" : "light";
-      document.documentElement.setAttribute("data-theme", next);
-      try { window.localStorage.setItem("nexus-theme", next); } catch {}
-      return next;
-    });
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
-
-  // ── Execution mode from server (synced on mount) ───────────────────────
-  const [execMode, setExecMode] = useState<string>("paper");
-  useEffect(() => {
-    fetch("/api/risk/status")
-      .then((r) => r.json())
-      .then((d: any) => { if (d?.execution_mode) setExecMode(d.execution_mode); })
-      .catch(() => {});
-  }, []);
-
-  // ── Tickers (refreshed every 15 s — server caches at 10 s TTL) ─────────
-  const { data: tickers, loading } = useTickers(
-    ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"],
-    15_000,
+function SignUpPage() {
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-[#0b1326] px-4 py-8">
+      <SignUp
+        routing="path"
+        path={`${basePath}/sign-up`}
+        signInUrl={`${basePath}/sign-in`}
+        fallbackRedirectUrl={`${basePath}/`}
+      />
+    </div>
   );
+}
 
-  // ── Pending signals badge (SEMI mod) ─────────────────────────────────────
-  const pendingCount = usePendingCount(5000);
+function HomeRedirect() {
+  return (
+    <>
+      <Show when="signed-in">
+        <AppShell />
+      </Show>
+      <Show when="signed-out">
+        <Redirect to="/sign-in" />
+      </Show>
+    </>
+  );
+}
 
-  const auditData = useMemo(() => {
-    const market: Record<string, { price: number; change: number; vol: string }> = {};
-    for (const sym of ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"]) {
-      const t = tickers[sym];
-      market[sym] = {
-        price:  t?.price    ?? 0,
-        change: t?.change   ?? 0,
-        vol:    t?.volQuote ?? (loading ? "…" : "—"),
-      };
-    }
-    return { ...STATIC_AUDIT_SHELL, mode: mode.toUpperCase(), market, tickerLoading: loading };
-  }, [tickers, loading, mode]);
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const qc = useQueryClient();
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
 
-  void activeExchange;
-  void killSwitchEngaged;
+  useEffect(() => {
+    const unsubscribe = addListener(({ user }) => {
+      const userId = user?.id ?? null;
+      if (
+        prevUserIdRef.current !== undefined &&
+        prevUserIdRef.current !== userId
+      ) {
+        qc.clear();
+      }
+      prevUserIdRef.current = userId;
+    });
+    return unsubscribe;
+  }, [addListener, qc]);
+
+  return null;
+}
+
+function ClerkProviderWithRoutes() {
+  const [, setLocation] = useLocation();
 
   return (
-    <div
-      className="flex h-[100dvh] font-mono overflow-hidden"
-      style={{ background: "var(--color-bg)", color: "var(--color-text)" }}
+    <ClerkProvider
+      publishableKey={clerkPubKey}
+      proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      localization={{
+        signIn: {
+          start: {
+            title: "Nexus OS — Trader Konsolu",
+            subtitle: "Hesabınıza giriş yapın",
+          },
+        },
+        signUp: {
+          start: {
+            title: "Nexus OS hesabı oluştur",
+            subtitle: "7 gün ücretsiz deneme — kart gerekmez",
+          },
+        },
+      }}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >
-      <Sidebar currentTab={tab} setTab={setTab} badges={{ portfolio: pendingCount }} />
+      <QueryClientProvider client={queryClient}>
+        <ClerkQueryClientCacheInvalidator />
+        <Switch>
+          <Route path="/sign-in/*?" component={SignInPage} />
+          <Route path="/sign-up/*?" component={SignUpPage} />
+          <Route path="/:rest*" component={HomeRedirect} />
+        </Switch>
+      </QueryClientProvider>
+    </ClerkProvider>
+  );
+}
 
-      <div className="flex flex-col flex-1 min-w-0">
-        <MobileTopBar />
-        <EnterpriseHeader audit={auditData} theme={theme} toggleTheme={toggleTheme} />
-
-        <main className="flex-1 overflow-hidden flex flex-col relative">
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                "linear-gradient(var(--color-grid) 1px, transparent 1px), linear-gradient(90deg, var(--color-grid) 1px, transparent 1px)",
-              backgroundSize: "40px 40px",
-            }}
-          />
-
-          <div
-            className="relative z-10 flex-1 overflow-y-auto flex flex-col pb-16 md:pb-0"
-            style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 4rem)" }}
-          >
-            {/* Default tab eagerly rendered — no Suspense needed */}
-            {tab === "patrol" && <ControlPlane auditData={auditData} />}
-
-            {/* All other tabs lazy-loaded — shown only on first visit */}
-            <Suspense fallback={<TabLoader />}>
-              {tab === "signals"    && <SignalEngine />}
-              {tab === "strategy"   && <StrategyPanel />}
-              {tab === "portfolio"  && <PortfolioPanel />}
-              {tab === "agents"     && <AgentsPanel />}
-              {tab === "prediction" && <PredictionPanel />}
-              {tab === "trading"    && <AdminPanel forceSection="trading" />}
-              {tab === "admin"      && <AdminPanel forceSection="nasa" />}
-              {tab === "watchlist"  && <WatchlistPanel />}
-              {tab === "council"    && <CouncilPanel />}
-            </Suspense>
-          </div>
-        </main>
-      </div>
-
-      <MobileBottomNav currentTab={tab} setTab={setTab} badges={{ portfolio: pendingCount }} />
-      <ToastContainer />
-    </div>
+export default function App() {
+  return (
+    <WouterRouter base={basePath}>
+      <ClerkProviderWithRoutes />
+    </WouterRouter>
   );
 }
