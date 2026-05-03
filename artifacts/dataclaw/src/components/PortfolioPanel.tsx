@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useSimEngine } from "../state/simEngine";
-import { BarChart2, Shield, ScrollText, Beaker } from "lucide-react";
+import { BarChart2, Shield, ScrollText, Beaker, Wallet, RefreshCw } from "lucide-react";
 import { clsx } from "clsx";
 import { useTickers } from "../hooks/useTickers";
 import { usePersistentStore } from "../state/persistentStore";
 import { apiGet, apiPost } from "../lib/api";
+import PendingSignalsWidget from "./PendingSignalsWidget";
 
 const TRACKED = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 
@@ -94,6 +95,87 @@ export default function PortfolioPanel() {
         {innerTab === "paper" && <PaperTab />}
         {innerTab === "ledger" && <LedgerTab />}
       </div>
+    </div>
+  );
+}
+
+// ───────── BINANCE BALANCE WIDGET ─────────
+interface BalanceData {
+  live: boolean;
+  exchange?: string;
+  balances?: Record<string, number>;
+  message?: string;
+  error?: string;
+}
+
+function BinanceBalanceWidget() {
+  const [bal, setBal] = useState<BalanceData | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const d = await apiGet<BalanceData>("/account/balance");
+      setBal(d);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const i = setInterval(load, 30_000);
+    return () => clearInterval(i);
+  }, [load]);
+
+  if (!bal) return null;
+
+  return (
+    <div className="bg-white/5 border border-white/10 rounded-xl p-3 md:p-5">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
+          <Wallet size={14} className="text-[#00FFB2]" />
+          Borsa Bakiyesi
+          {bal.exchange && (
+            <span className="text-[9px] bg-[#00FFB2]/10 text-[#00FFB2] px-1.5 py-0.5 rounded font-normal capitalize">
+              {bal.exchange}
+            </span>
+          )}
+        </h3>
+        <button
+          onClick={load}
+          disabled={loading}
+          className="p-1 rounded transition-colors text-gray-500 hover:text-gray-300"
+        >
+          <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
+        </button>
+      </div>
+
+      {!bal.live ? (
+        <div className="text-xs text-amber-400 font-mono bg-amber-500/10 border border-amber-500/20 rounded p-2">
+          {bal.message ?? "API anahtarları yapılandırılmamış — Config → Exchanges'e git"}
+        </div>
+      ) : bal.error ? (
+        <div className="text-xs text-red-400 font-mono bg-red-500/10 border border-red-500/20 rounded p-2">
+          {bal.error}
+        </div>
+      ) : bal.balances ? (
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-1.5">
+          {Object.entries(bal.balances)
+            .sort(([, a], [, b]) => b - a)
+            .slice(0, 15)
+            .map(([asset, amount]) => (
+              <div key={asset} className="bg-black/30 border border-white/5 rounded p-2">
+                <div className="text-[9px] text-gray-500 mb-0.5">{asset}</div>
+                <div className="text-xs font-bold font-mono text-white">
+                  {amount < 0.001 ? amount.toExponential(2) : amount.toFixed(4)}
+                </div>
+              </div>
+            ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -281,6 +363,8 @@ function LiveTradingTab() {
         </div>
       </div>
 
+      <BinanceBalanceWidget />
+      <PendingSignalsWidget />
       <IntentSubmitter />
       <OpenPositionsTable />
     </div>

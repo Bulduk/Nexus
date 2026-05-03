@@ -25,7 +25,10 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - **api-server** (`artifacts/api-server`) — Express 5 backend at `/api`.
   - `/api/markets/{ticker,ohlcv,orderbook}` — public market data via CCXT (KuCoin)
   - `/api/chat` — Claude `claude-sonnet-4-6` via Replit AI integration
-  - `/api/signals/stream` (SSE) + `/api/signals/snapshot` — multi-factor signal engine (RSI/EMA/MACD/ATR/orderflow → grade A–D, confluence 0–5)
+  - `/api/signals/stream` (SSE) + `/api/signals/snapshot` — multi-factor signal engine (RSI/EMA/MACD/ATR/orderflow → grade A–D, confluence 0–5); SEMI mod aktifken sinyaller pending_signals tablosuna da yazılır
+  - `/api/signals/pending` GET + PATCH `:signalId` — SEMI mod onay kuyruğu (approve/reject, 10dk expire)
+  - `/api/watchlist/prices` GET — tüm aktif watchlist sembollerinin canlı fiyatları (KuCoin, 1 çağrıda batch)
+  - `/api/account/balance` GET — Binance/Bybit/OKX canlı bakiye (API key gerekli)
   - `/api/risk/{profile,status,arm,kill,equity-snapshot}` — RiskProfile with kill-switch, arm toggles (`data/risk-profile.json`)
   - `/api/intent/{evaluate,submit,close,flatten-all}` — Intent → PolicyGuard (11 checks) → ccxt order → JSONL ledger
   - `/api/ledger` + `/api/ledger/positions` — audit trail (`data/ledger.jsonl`) + open positions (`data/positions.json`)
@@ -44,10 +47,12 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
     - Sentiment — Claude AI market analysis per coin (sentiment score + headline + analysis)
     - Vibe Agent — NLP chat (Turkish/English) → Claude → strategy definition + "Save Strategy" button
     - Swarm — run Mirofish/Betafish/Onyx/OpenClaw simultaneously + consensus vote display
-  - **WatchlistPanel** (new): Dynamic coin tracking — add any symbol (auto-normalizes e.g. "PEPE"→"PEPE/USDT"), toggle active/inactive, delete, real-time Binance verification
-  - **CouncilPanel** (new): 4-agent parallel voting (OpenClaw/Mirofish/Betafish/Onyx), shows verdict (STRONG/MAJORITY/SPLIT/REJECTED), per-agent reasoning expandable, history tab with DB-persisted sessions
+  - **WatchlistPanel** (new): Dynamic coin tracking — add/delete/toggle symbols, canlı KuCoin fiyatları (30s polling, `/api/watchlist/prices`), 24s % değişim, yükselen/düşen özet istatistik
+  - **CouncilPanel** (new): 4-agent parallel voting (OpenClaw/Mirofish/Betafish/Onyx), DB watchlist dropdown, real market data auto-enrichment (OHLCV+indicators), shows verdict (STRONG/MAJORITY/SPLIT/REJECTED), per-agent reasoning expandable, history tab
   - **Control Plane**: Exec Mode dropdown (PAPER/SEMI/AUTO CONF/FULL AUTO) — DB-backed, persisted to risk_profile table
   - **AgentsPanel**: Models synced from DB on mount (per-agent claude model assignment)
+  - **PendingSignalsWidget**: SEMI mod onay kuyruğu — 10 dakika geçerlilik, ONAYLA/REDDET düğmeleri, countdown timer, otomatik expire
+  - **BinanceBalanceWidget**: PortfolioPanel → Live tab → borsa bakiyesi (Binance API anahtarı varsa gerçek, yoksa uyarı)
   - Design: Atmospheric Glass tokens (bg #0b1326, glass cards, accent #00FFB2, text #dae2fd)
 
 - **nexus-mobile** (`artifacts/nexus-mobile`) — Expo React Native mobile app (preview `/mobile/`). 5 tabs: Dashboard, Signals, Portfolio, Ledger, Settings.
