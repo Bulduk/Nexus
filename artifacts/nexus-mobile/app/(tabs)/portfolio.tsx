@@ -13,9 +13,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
 import { apiGet, apiPost, type RiskStatus, type OpenPosition, type OhlcvResp } from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
 import { PortfolioStatSkeleton } from "@/components/SkeletonLoader";
@@ -88,11 +88,9 @@ function PositionRow({ pos, onClose }: { pos: OpenPosition; onClose: () => void 
 
 export default function PortfolioScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   const { data: riskStatus, isLoading: riskLoading } = useQuery<RiskStatus>({
     queryKey: ["risk-status"],
@@ -144,7 +142,7 @@ export default function PortfolioScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.chatSheetClearance }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00FFB2" />}
         showsVerticalScrollIndicator={false}
       >

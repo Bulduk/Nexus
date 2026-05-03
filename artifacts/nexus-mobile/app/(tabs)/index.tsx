@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
 import {
   apiGet,
   apiPost,
@@ -206,7 +207,7 @@ const ms = StyleSheet.create({
 
 export default function NexusScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const screenInsets = useScreenInsets();
   const [msgs, setMsgs] = useState<Msg[]>([
     { role: "assistant", ts: Date.now(), content: BOOT_MSG },
   ]);
@@ -215,7 +216,7 @@ export default function NexusScreen() {
   const [modeOpen, setModeOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const topPad = screenInsets.top;
 
   const { data: riskStatus } = useQuery<RiskStatus>({
     queryKey: ["risk-status"],
@@ -319,7 +320,7 @@ export default function NexusScreen() {
         <ScrollView
           ref={scrollRef}
           style={styles.msgList}
-          contentContainerStyle={[styles.msgContent, { paddingBottom: insets.bottom + 16 }]}
+          contentContainerStyle={[styles.msgContent, { paddingBottom: 16 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -345,7 +346,7 @@ export default function NexusScreen() {
           )}
         </ScrollView>
 
-        <View style={[styles.inputArea, { borderTopColor: colors.border, paddingBottom: insets.bottom + 4 }]}>
+        <View style={[styles.inputArea, { borderTopColor: colors.border, paddingBottom: screenInsets.bottom + 4 }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
             {["[SCAN] BTC", "[SCAN] ETH", "[REPORT]", "[COUNCIL]", "[RISK]"].map((cmd) => (
               <Pressable

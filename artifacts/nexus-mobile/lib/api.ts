@@ -122,6 +122,19 @@ export interface OhlcvResp {
   candles: Candle[];
 }
 
+export interface OrderBookResp {
+  symbol: string;
+  /** [price, size] tuples */
+  bids: Array<[number, number]>;
+  asks: Array<[number, number]>;
+  timestamp: number | null;
+  nonce?: number | null;
+}
+
+export interface PushRegisterResult {
+  ok: boolean;
+}
+
 export interface DecisionTrace {
   why_entry: string;
   why_size: string;

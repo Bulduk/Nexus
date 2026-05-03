@@ -10,9 +10,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
 import { apiGet, apiPost } from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
 
@@ -130,9 +130,8 @@ function HistoryRow({ session, colors }: { session: CouncilSession; colors: Retu
 
 export default function CouncilScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const qc = useQueryClient();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
   const [symbol, setSymbol] = useState("BTC/USDT");
   const [direction, setDirection] = useState<"LONG" | "SHORT">("LONG");
   const [result, setResult] = useState<CouncilSession | null>(null);
@@ -170,7 +169,7 @@ export default function CouncilScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: insets.bottom + 180 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.chatSheetClearance }]}
         showsVerticalScrollIndicator={false}
       >
         <Text style={[styles.title, { color: colors.foreground }]}>Council</Text>

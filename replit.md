@@ -198,7 +198,16 @@ Aynı `/api` backend'ini paylaşıyorlar; ayrım sadece UI'da.
   - **Branded auth screens** ✅: `app/(auth)/sign-in.tsx` + `sign-up.tsx` (email/password + Türkçe lokalize, e-posta doğrulama 6-haneli kod, koyu Nexus teması, brand yeşili #00C9A7 logo). `(auth)/_layout.tsx` signed-in ise `(tabs)`'e yönlendirir.
   - **Auth gate** ✅: `(tabs)/_layout.tsx` — `useAuth()` ile `isSignedIn` kontrolü, signed-out ise `(auth)/sign-in`'e redirect. `setAuthTokenGetter(() => getToken())` ile her API çağrısı Clerk JWT Bearer token gönderir; server-side `requireAuth` (zaten Clerk middleware) her iki yolu da destekler.
   - **Settings → Hesap kartı** ✅: avatar + e-posta + "Çıkış" butonu (confirm dialog + `signOut()`).
-  - Kalan: TradingView lightweight-charts, order book, snap-point sheet, push notifications (Expo), PaywallSheet (web BillingPanel'in mobile karşılığı).
+  - **Layout foundation** ✅: `useScreenInsets()` (NativeTabs/ClassicTabs/web aware top+bottom+chatSheetClearance) + `<Screen>` wrapper. Magic number'lar (+180/+80) kaldırıldı, settings/index/portfolio/council/more/ledger/prediction/signals migrated. Strategy.tsx bekliyor (TODO comment).
+  - **CandlestickChart** ✅: `components/CandlestickChart.tsx` SVG-based candles + volume bars + 6 timeframe (1m/5m/15m/1h/4h/1d). Signals'a `selectedSymbol` toggle ile entegre.
+  - **OrderBook** ✅: `components/OrderBook.tsx` bid/ask depth bars + cumulative + spread/mid. CCXT `/markets/orderbook?symbol=...&depth=N` (max 100, default 25). 4s refresh. TradeSheet'e price toggle ile embed (depth=8).
+  - **TradeSheet improvements** ✅: market/limit toggle + limit fiyat input + "MID FİYATI KULLAN" + 25/50/75/100% equity butonu (capacity_remaining + gross_exposure'dan equity proxy) + embedded OrderBook (price'a tıklayınca açılır). `order_type` + `limit_price` /intent/submit'e gönderiliyor.
+  - **Push notifications** ✅:
+    - Schema: `lib/db/src/schema/push.ts` `push_tokens` (token unique, user_id, platform, enabled, signalLevel `high_grade_only|all`, notifySignals/Fills/Council bool flags, lastSeenAt). `pnpm --filter @workspace/db push` ile DB'ye gitti.
+    - Routes: `routes/push.ts` POST `/push/register` (idempotent upsert), PATCH `/push/prefs`, POST `/push/unregister`, POST `/push/test`. `sendExpoPush(tokens, payload)` ve `notifyUser(userId, channel, payload)` helper'ları export.
+    - Signal fan-out: `routes/signals.ts` içinde signal insert sonrası async push gönderir — A-grade her zaman, lower grade sadece `signalLevel="all"` cihazlara, `notifySignals=true` filtre.
+    - Mobile: `expo-notifications` + `expo-device` install. `lib/push.ts` → `usePushSettings()` hook (auto-register on sign-in, permission state, prefs toggle, test push). Settings ekranında **Push Bildirimleri** kartı: enable button (izin reddedilirse "Tekrar Dene"), 3 channel toggle (sinyaller/fill'ler/council), signalLevel chip (A/A+ ONLY ↔ ALL), Test Push butonu. Web'de "sadece mobil" mesajı gösterir.
+  - Kalan: PaywallSheet, strategy.tsx layout migration.
 
 - **F7: Owner Dashboard** — `/api/owner/*` (tüm kullanıcılar, MRR, kill-all, audit log viewer, usage analytics). Web only (mobile'da gizli). Sadece OWNER role.
 

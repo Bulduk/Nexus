@@ -9,11 +9,12 @@ import {
 } from "react-native";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { FlashList } = require("@shopify/flash-list") as { FlashList: React.ComponentType<any> };
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { useScreenInsets } from "@/hooks/useTabBarHeight";
 import { apiGet, type Signal } from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
+import CandlestickChart from "@/components/CandlestickChart";
 import { SignalCardSkeleton } from "@/components/SkeletonLoader";
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
@@ -116,13 +117,12 @@ function SignalCard({ signal, expanded, onToggle }: { signal: Signal; expanded: 
 
 export default function SignalsScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const qc = useQueryClient();
   const [selectedSymbol, setSelectedSymbol] = useState("BTC/USDT");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const [chartExpanded, setChartExpanded] = useState(true);
 
   const { data: signal, isLoading } = useQuery<Signal>({
     queryKey: ["signal", selectedSymbol],
@@ -144,9 +144,12 @@ export default function SignalsScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 12, borderBottomColor: colors.border }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 12, borderBottomColor: colors.border }]}>
         <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>Signal Engine</Text>
         <View style={styles.liveRow}>
+          <Pressable onPress={() => setChartExpanded((v) => !v)} hitSlop={8} style={styles.chartToggle}>
+            <Feather name={chartExpanded ? "bar-chart-2" : "bar-chart"} size={14} color={chartExpanded ? "#00FFB2" : colors.mutedForeground} />
+          </Pressable>
           <View style={styles.liveDot} />
           <Text style={[styles.liveText, { color: "#00FFB2", fontFamily: "Inter_500Medium" }]}>LIVE</Text>
         </View>
@@ -170,6 +173,12 @@ export default function SignalsScreen() {
         })}
       </View>
 
+      {chartExpanded && (
+        <View style={{ paddingHorizontal: 12, paddingTop: 12 }}>
+          <CandlestickChart symbol={selectedSymbol} height={220} defaultTimeframe="1h" limit={80} />
+        </View>
+      )}
+
       {isLoading ? (
         <View style={[styles.list, { gap: 10 }]}>
           <SignalCardSkeleton />
@@ -187,7 +196,7 @@ export default function SignalsScreen() {
               onToggle={() => toggle(item.timestamp + item.symbol)}
             />
           )}
-          contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: bottomPad + 160 } as any}
+          contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: insets.chatSheetClearance } as any}
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           onRefresh={onRefresh}
           refreshing={refreshing}
@@ -217,7 +226,8 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 22 },
-  liveRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chartToggle: { padding: 4 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#00FFB2" },
   liveText: { fontSize: 11, letterSpacing: 1 },
   symbolBar: { flexDirection: "row", paddingHorizontal: 12, paddingVertical: 8, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },

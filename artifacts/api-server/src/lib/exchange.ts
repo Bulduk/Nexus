@@ -117,6 +117,9 @@ export interface OrderbookSnapshot {
   spreadPct: number;
   topBid: number;
   topAsk: number;
+  /** [price, size] tuples — top N (depth param) bids/asks */
+  bids: [number, number][];
+  asks: [number, number][];
   ts: number;
 }
 
@@ -153,6 +156,8 @@ export async function fetchOrderbook(
     spreadPct,
     topBid,
     topAsk,
+    bids: bids.map((b) => [b[0] ?? 0, b[1] ?? 0]),
+    asks: asks.map((a) => [a[0] ?? 0, a[1] ?? 0]),
     ts: Date.now(),
   };
 }
