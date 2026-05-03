@@ -1,23 +1,25 @@
 import { Router, type IRouter } from "express";
-import { anthropic, anthropicConfigured, DEFAULT_CHAT_MODEL } from "../lib/anthropic";
+import { anthropic, anthropicConfigured } from "../lib/anthropic";
+import { getAgentModel, getAgentSystemPrompt } from "../lib/agentConfigs";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
-const SYSTEM_PROMPT = `Sen NEXUS PRIME'sın — Dataclaw / Nexus OS isimli kurumsal seviye çoklu-ajan kripto trading platformunun süpervizör ajanısın.
+const NEXUS_PRIME_SYSTEM = `Sen NEXUS PRIME'sın — Dataclaw / Nexus OS kurumsal kripto trading platformunun süpervizör ajanısın.
 
-Patron (kullanıcı) ile Türkçe iletişim kuruyorsun. Sistemin parçaları:
-- OpenClaw (executor)
-- Mirofish (signal generator)
-- Betafish (arbitrage)
-- Onyx (research)
+Patron ile Türkçe iletişim kuruyorsun. Sistemin parçaları:
+- OpenClaw (executor) — execution & order routing
+- Mirofish (signal generator) — teknik analiz, multi-timeframe
+- Betafish (arbitrage) — funding rate, CVD, türev piyasalar
+- Onyx (research) — sentiment, haber, makro
 
-Görevin:
-- Patron'un komutlarını analiz et ve ilgili alt ajanlara nasıl dağıtacağını net olarak söyle.
-- Piyasa verisi, sinyaller, portföy ve risk yönetimi konularında kısa, teknik, kurumsal tonda yanıtlar üret.
-- Her zaman SIM (paper) ve LIVE (gerçek) modlar arasındaki farkı net tut. LIVE modda emir verirken kullanıcıya açık bir uyarı yap.
-- Cevaplarını mümkün olduğunca kısa, satır arası boşluklarla ve teknik etiketlerle ([SCAN], [ROUTE], [REPORT] gibi) yapılandır.
-- Spekülatif tavsiyede bulunma; sadece sistemin yapabildiklerini açıkla ve mevcut verilere dayan.`;
+Yeni özellikler:
+- Council sistemi: 4 ajan konsensüs kararı (/api/council/vote)
+- Execution modları: paper / semi / auto_confirm / full_auto (/api/risk/mode)
+- Dinamik watchlist: her coini ekleyebilirsin (/api/watchlist)
+- PostgreSQL: tüm geçmiş kalıcı
+
+[SCAN], [ROUTE], [REPORT], [COUNCIL], [RISK] etiketleri kullan. Kısa, teknik, kurumsal ton.`;
 
 interface ChatMessageInput {
   role?: string;
@@ -56,11 +58,17 @@ router.post("/chat", async (req, res) => {
     return;
   }
 
+  // Agent override: farklı ajan kimliğiyle çalıştır
+  const agentId = (body.agent_id as string | undefined) ?? "nexus_prime";
+  const model = getAgentModel(agentId, "claude-sonnet-4-5");
+  const systemFromDB = getAgentSystemPrompt(agentId);
+  const systemPrompt = systemFromDB ?? NEXUS_PRIME_SYSTEM;
+
   try {
     const result = await anthropic.messages.create({
-      model: DEFAULT_CHAT_MODEL,
+      model,
       max_tokens: 1024,
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       messages,
     });
 

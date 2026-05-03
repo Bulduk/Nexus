@@ -37,13 +37,17 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
   - `/api/news/sentiment` GET — Claude-powered market sentiment for BTC/ETH/SOL/BNB from price action
 
 - **dataclaw** (`artifacts/dataclaw`) — React + Vite + Tailwind v4 trading dashboard ("Nexus O.S.").
-  - **Navigation** (7 items): Control/AI Chat → Signals/Live Feed → **Strategy/Bot & Backtest** → Portfolio/Risk&Exec → Agents/AI Team → Config/Exchanges → Admin/Vault&Keys
+  - **Navigation** (10 items): Control/AI Chat → Signals/Live Feed → **Watchlist/Coin Takip** → **Council/Ortak Akıl** → Strategy/Bot & Backtest → Portfolio/Risk&Exec → Agents/AI Team → Prediction/Polymarket → Config/Exchanges → Admin/Vault&Keys
   - **StrategyPanel** (new): 5 inner tabs:
     - Library — 8 builtin + custom strategies with expandable details
     - Backtest — form (symbol/timeframe/limit) + equity curve chart + 9 metrics
     - Sentiment — Claude AI market analysis per coin (sentiment score + headline + analysis)
     - Vibe Agent — NLP chat (Turkish/English) → Claude → strategy definition + "Save Strategy" button
     - Swarm — run Mirofish/Betafish/Onyx/OpenClaw simultaneously + consensus vote display
+  - **WatchlistPanel** (new): Dynamic coin tracking — add any symbol (auto-normalizes e.g. "PEPE"→"PEPE/USDT"), toggle active/inactive, delete, real-time Binance verification
+  - **CouncilPanel** (new): 4-agent parallel voting (OpenClaw/Mirofish/Betafish/Onyx), shows verdict (STRONG/MAJORITY/SPLIT/REJECTED), per-agent reasoning expandable, history tab with DB-persisted sessions
+  - **Control Plane**: Exec Mode dropdown (PAPER/SEMI/AUTO CONF/FULL AUTO) — DB-backed, persisted to risk_profile table
+  - **AgentsPanel**: Models synced from DB on mount (per-agent claude model assignment)
   - Design: Atmospheric Glass tokens (bg #0b1326, glass cards, accent #00FFB2, text #dae2fd)
 
 - **nexus-mobile** (`artifacts/nexus-mobile`) — Expo React Native mobile app (preview `/mobile/`). 5 tabs: Dashboard, Signals, Portfolio, Ledger, Settings.

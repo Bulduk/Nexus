@@ -1,8 +1,17 @@
-import { useState, useEffect, useRef } from "react";
-import { Send, Terminal, AlertTriangle } from "lucide-react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Send, Terminal, AlertTriangle, ChevronDown } from "lucide-react";
 import { clsx } from "clsx";
-import { apiPost } from "../lib/api";
+import { apiPost, apiGet } from "../lib/api";
 import { usePersistentStore } from "../state/persistentStore";
+
+type ExecMode = "paper" | "semi" | "auto_confirm" | "full_auto";
+
+const EXEC_MODES: { id: ExecMode; label: string; color: string; desc: string }[] = [
+  { id: "paper",        label: "PAPER",       color: "#A78BFA", desc: "Simülasyon — gerçek emir yok" },
+  { id: "semi",         label: "SEMI",        color: "#38BDF8", desc: "Sinyaller üretilir, manuel onay" },
+  { id: "auto_confirm", label: "AUTO CONF",   color: "#F59E0B", desc: "10sn onay penceresi" },
+  { id: "full_auto",    label: "FULL AUTO",   color: "#FF4D6D", desc: "Tam otonom execution" },
+];
 
 interface Message {
   id: number;
@@ -31,6 +40,31 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
+
+  // ── Execution mode (DB-backed) ───────────────────────────────────────────
+  const [execMode, setExecMode] = useState<ExecMode>("paper");
+  const [execDropOpen, setExecDropOpen] = useState(false);
+  const [execSaving, setExecSaving] = useState(false);
+
+  useEffect(() => {
+    apiGet<{ execution_mode: string }>("/risk/status")
+      .then((d) => { if (d.execution_mode) setExecMode(d.execution_mode as ExecMode); })
+      .catch(() => {});
+  }, []);
+
+  const changeExecMode = useCallback(async (m: ExecMode) => {
+    if (execSaving) return;
+    setExecDropOpen(false);
+    setExecSaving(true);
+    try {
+      await apiPost("/risk/mode", { mode: m });
+      setExecMode(m);
+    } catch {
+      // ignore
+    } finally {
+      setExecSaving(false);
+    }
+  }, [execSaving]);
 
   useEffect(() => {
     if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
@@ -122,18 +156,48 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
             High Level Orchestration · Claude (canlı)
           </p>
         </div>
-        <div className="flex gap-2 md:gap-4 shrink-0">
-          <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 md:px-4 py-1.5 md:py-2 flex flex-col items-end">
-            <span className="text-[8px] md:text-[9px] text-gray-400 font-mono uppercase">Mode</span>
-            <span
-              className={clsx(
-                "text-xs md:text-sm font-bold",
-                mode === "live" ? "text-[#FF4D6D]" : "text-amber-400",
-              )}
+        <div className="flex gap-2 md:gap-3 shrink-0 items-center">
+          {/* Execution mode selector */}
+          <div className="relative">
+            <button
+              onClick={() => setExecDropOpen((o) => !o)}
+              disabled={execSaving}
+              className="flex flex-col items-end bg-white/5 border border-white/10 rounded-lg px-2.5 md:px-4 py-1.5 md:py-2 transition-colors hover:border-white/20"
             >
-              {mode.toUpperCase()}
-            </span>
+              <span className="text-[8px] md:text-[9px] text-gray-400 font-mono uppercase flex items-center gap-1">
+                Exec Mode <ChevronDown size={8} />
+              </span>
+              <span
+                className="text-xs md:text-sm font-bold"
+                style={{ color: EXEC_MODES.find((m) => m.id === execMode)?.color ?? "#A78BFA" }}
+              >
+                {execSaving ? "…" : EXEC_MODES.find((m) => m.id === execMode)?.label ?? execMode.toUpperCase()}
+              </span>
+            </button>
+
+            {execDropOpen && (
+              <div
+                className="absolute right-0 top-full mt-1 z-50 w-48 rounded-xl border overflow-hidden shadow-2xl"
+                style={{ background: "#0a0a0a", borderColor: "rgba(255,255,255,0.12)" }}
+              >
+                {EXEC_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => changeExecMode(m.id)}
+                    className={clsx(
+                      "w-full flex flex-col px-4 py-3 text-left border-b last:border-0 transition-colors",
+                      execMode === m.id ? "bg-white/10" : "hover:bg-white/5",
+                    )}
+                    style={{ borderColor: "rgba(255,255,255,0.06)" }}
+                  >
+                    <span className="text-xs font-bold font-mono" style={{ color: m.color }}>{m.label}</span>
+                    <span className="text-[9px] font-mono text-gray-500 mt-0.5">{m.desc}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+
           <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 md:px-4 py-1.5 md:py-2 flex flex-col items-end">
             <span className="text-[8px] md:text-[9px] text-gray-400 font-mono uppercase">Exch</span>
             <span className="text-xs md:text-sm font-bold text-[#00FFB2]">

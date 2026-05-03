@@ -10,3 +10,5 @@
 {"id":"mop400oy1","ts":1777772759938,"type":"note","detail":"live trading ARMED"}
 {"id":"mopj5n5f1","ts":1777798216563,"type":"note","detail":"live trading disarmed"}
 {"id":"mopj5pst2","ts":1777798219997,"type":"note","detail":"live trading ARMED"}
+{"id":"moplkzbs1","ts":1777802291416,"type":"note","detail":"execution mode changed → semi","data":{"mode":"semi"}}
+{"id":"mopll4312","ts":1777802297581,"type":"note","detail":"execution mode changed → paper","data":{"mode":"paper"}}

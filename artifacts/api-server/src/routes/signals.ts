@@ -1,11 +1,14 @@
 import { Router, type IRouter } from "express";
 import { fetchOhlcv, fetchOrderbook } from "../lib/exchange";
 import { factorize } from "../lib/indicators";
+import { db } from "../lib/db";
+import { watchlistTable, signalsTable } from "@workspace/db";
+import { eq, desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
-const WATCHLIST = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
+const DEFAULT_WATCHLIST = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 const SOURCES = ["mirofish", "betafish", "onyx", "openclaw"];
 
 export interface DecisionTrace {
@@ -47,6 +50,20 @@ export interface RealSignal {
   timestamp: string;
 }
 
+async function getActiveWatchlist(): Promise<string[]> {
+  try {
+    const rows = await db
+      .select({ symbol: watchlistTable.symbol })
+      .from(watchlistTable)
+      .where(eq(watchlistTable.enabled, true))
+      .orderBy(watchlistTable.createdAt);
+    if (rows.length > 0) return rows.map((r) => r.symbol);
+  } catch {
+    // DB not ready yet — use defaults
+  }
+  return DEFAULT_WATCHLIST;
+}
+
 function gradeFromConfluence(c: number): "A" | "B" | "C" | "D" {
   if (c >= 4) return "A";
   if (c === 3) return "B";
@@ -67,7 +84,6 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
     if (!last) return null;
     const price = last.close;
 
-    // Multi-factor confluence scoring (max 5 votes)
     let bullVotes = 0;
     let bearVotes = 0;
     if (f.trendBias === "BULL") bullVotes++;
@@ -88,14 +104,12 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
     const direction: "LONG" | "SHORT" = bullVotes >= bearVotes ? "LONG" : "SHORT";
     const confluence = Math.max(bullVotes, bearVotes);
 
-    // Confidence: 50 baseline + 10 per confluence vote, penalised by extreme vol.
     let confidence = 50 + confluence * 9;
     if (f.volRegime === "EXTREME") confidence -= 20;
     else if (f.volRegime === "HIGH") confidence -= 8;
     else if (f.volRegime === "LOW") confidence += 3;
     confidence = Math.max(40, Math.min(95, Math.round(confidence)));
 
-    // Stops & targets via ATR multiples (industry standard 1.5×ATR stop, 2.5×ATR target → ~1.66 RR).
     const atrAbs = f.atr14 ?? price * 0.01;
     const stopMult = 1.5;
     const tpMult = 2.5;
@@ -107,7 +121,6 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
     const reward = Math.abs(take_profit - price);
     const rr = risk > 0 ? Number((reward / risk).toFixed(2)) : 0;
 
-    // Suggested leverage scales DOWN with volatility and UP with confluence.
     let lev = 1;
     if (f.volRegime === "LOW" && confluence >= 4) lev = 3;
     else if (f.volRegime === "NORMAL" && confluence >= 3) lev = 2;
@@ -115,7 +128,6 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
 
     const grade = gradeFromConfluence(confluence);
     const source = SOURCES[Math.floor(Math.random() * SOURCES.length)] ?? "mirofish";
-    const agent_kind: "core" | "external" = "core";
 
     const trace: DecisionTrace = {
       why_entry:
@@ -123,14 +135,12 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
         `trend=${f.trendBias}, momentum=${f.momentumBias}, RSI ${f.rsi14?.toFixed(1) ?? "n/a"}, ` +
         `MACD-hist ${f.macdHist?.toFixed(4) ?? "n/a"}, OB-imbalance ${ob.imbalance.toFixed(1)}%.`,
       why_size:
-        `Position sizing handled by RiskEngine (Kelly·0.25 capped by user max position USD). ` +
+        `Position sizing: RiskEngine (Kelly·0.25 capped by user max position USD). ` +
         `Vol regime ${f.volRegime} → vol_scalar applied.`,
       why_stop:
-        `1.5×ATR(14) = ${(atrAbs * stopMult).toFixed(2)} below/above entry — ` +
-        `protects against typical 15m noise; tighter than recent swing low/high.`,
+        `1.5×ATR(14) = ${(atrAbs * stopMult).toFixed(2)} below/above entry.`,
       why_leverage:
-        `Suggested ${lev}x. Vol regime ${f.volRegime} + confluence ${confluence}/5. ` +
-        `User max leverage cap enforced server-side by PolicyGuard.`,
+        `Suggested ${lev}x. Vol regime ${f.volRegime} + confluence ${confluence}/5.`,
       factors: {
         rsi14: f.rsi14,
         macdHist: f.macdHist,
@@ -147,16 +157,14 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
       confluence,
     };
 
-    const reason = `${grade}-grade · ${f.trendBias.toLowerCase()} trend · ${f.momentumBias.toLowerCase()} momentum · vol ${f.volRegime.toLowerCase()}`;
-
-    return {
+    const signal: RealSignal = {
       type: "signal",
       source,
-      agent_kind,
+      agent_kind: "core",
       symbol,
       direction,
       confidence,
-      reason,
+      reason: `${grade}-grade · ${f.trendBias.toLowerCase()} trend · ${f.momentumBias.toLowerCase()} momentum · vol ${f.volRegime.toLowerCase()}`,
       price,
       entry: price,
       stop_loss,
@@ -166,15 +174,37 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
       trace,
       timestamp: new Date().toISOString(),
     };
+
+    // Persist to DB async
+    db.insert(signalsTable)
+      .values({
+        source: signal.source,
+        agentKind: signal.agent_kind,
+        symbol: signal.symbol,
+        direction: signal.direction,
+        confidence: signal.confidence.toString(),
+        reason: signal.reason,
+        price: signal.price.toString(),
+        entry: signal.entry.toString(),
+        stopLoss: signal.stop_loss.toString(),
+        takeProfit: signal.take_profit.toString(),
+        rr: signal.rr.toString(),
+        suggestedLeverage: signal.suggested_leverage,
+        trace: signal.trace as unknown as Record<string, unknown>,
+      })
+      .catch((err) => logger.warn({ err }, "signal DB persist failed"));
+
+    return signal;
   } catch (err) {
     logger.warn({ err, symbol }, "signal build failed");
     return null;
   }
 }
 
+// GET /api/signals/snapshot?symbol=BTC/USDT
 router.get("/signals/snapshot", async (req, res) => {
   const symbol = (req.query["symbol"] as string | undefined) ?? "BTC/USDT";
-  const sig = await buildSignalForSymbol(symbol);
+  const sig = await buildSignalForSymbol(symbol.toUpperCase());
   if (!sig) {
     res.status(502).json({ error: "signal_build_failed", symbol });
     return;
@@ -182,6 +212,46 @@ router.get("/signals/snapshot", async (req, res) => {
   res.json(sig);
 });
 
+// GET /api/signals/all — tüm watchlist için snapshot
+router.get("/signals/all", async (_req, res) => {
+  const watchlist = await getActiveWatchlist();
+  const results = await Promise.allSettled(
+    watchlist.map((sym) => buildSignalForSymbol(sym)),
+  );
+  const signals = results
+    .filter((r): r is PromiseFulfilledResult<RealSignal> => r.status === "fulfilled" && r.value !== null)
+    .map((r) => r.value);
+  res.json({ signals, total: signals.length, watchlist });
+});
+
+// GET /api/signals/history?symbol=BTC/USDT&limit=50
+router.get("/signals/history", async (req, res) => {
+  const symbol = req.query["symbol"] as string | undefined;
+  const limit = Math.min(100, Number(req.query["limit"] ?? 50));
+  try {
+    const query = db
+      .select()
+      .from(signalsTable)
+      .orderBy(desc(signalsTable.createdAt))
+      .limit(limit);
+
+    const rows = symbol
+      ? await db
+          .select()
+          .from(signalsTable)
+          .where(eq(signalsTable.symbol, symbol.toUpperCase()))
+          .orderBy(desc(signalsTable.createdAt))
+          .limit(limit)
+      : await query;
+
+    res.json({ signals: rows, total: rows.length });
+  } catch (err) {
+    logger.error({ err }, "signals history fetch failed");
+    res.status(500).json({ error: "db_error" });
+  }
+});
+
+// GET /api/signals/stream — SSE, watchlist'i sırayla tarar
 router.get("/signals/stream", async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -190,15 +260,23 @@ router.get("/signals/stream", async (req, res) => {
   res.flushHeaders?.();
 
   res.write(
-    `data: ${JSON.stringify({ type: "handshake", message: "SSE connected — multi-factor signal stream" })}\n\n`,
+    `data: ${JSON.stringify({ type: "handshake", message: "SSE — multi-factor signal stream (DB-backed watchlist)" })}\n\n`,
   );
 
   let closed = false;
   let cursor = 0;
+  let currentWatchlist = DEFAULT_WATCHLIST;
+
+  // Refresh watchlist every cycle
+  const refreshWatchlist = async () => {
+    currentWatchlist = await getActiveWatchlist();
+  };
+  void refreshWatchlist();
 
   const tick = async () => {
     if (closed) return;
-    const symbol = WATCHLIST[cursor % WATCHLIST.length] ?? "BTC/USDT";
+    if (cursor === 0) await refreshWatchlist();
+    const symbol = currentWatchlist[cursor % currentWatchlist.length] ?? "BTC/USDT";
     cursor += 1;
     const sig = await buildSignalForSymbol(symbol);
     if (!closed && sig) res.write(`data: ${JSON.stringify(sig)}\n\n`);
