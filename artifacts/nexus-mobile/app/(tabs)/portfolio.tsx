@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Platform,
   Pressable,
@@ -17,6 +18,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { apiGet, apiPost, type RiskStatus, type OpenPosition, type OhlcvResp } from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
+import { PortfolioStatSkeleton } from "@/components/SkeletonLoader";
+import SparklineChart from "@/components/SparklineChart";
 
 const TRACKED = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 
@@ -31,12 +34,25 @@ function usePrice(symbol: string) {
   return candles[candles.length - 1]?.close ?? 0;
 }
 
+function usePriceHistory(symbol: string) {
+  const { data } = useQuery<OhlcvResp>({
+    queryKey: ["ohlcv-spark", symbol],
+    queryFn: () => apiGet<OhlcvResp>(`/markets/ohlcv?symbol=${encodeURIComponent(symbol)}&timeframe=1h&limit=12`),
+    refetchInterval: 30000,
+    staleTime: 20000,
+  });
+  return (data?.candles ?? []).map((c) => c.close);
+}
+
 function PositionRow({ pos, onClose }: { pos: OpenPosition; onClose: () => void }) {
   const colors = useColors();
   const mark = usePrice(pos.symbol);
+  const history = usePriceHistory(pos.symbol);
   const sideMul = pos.side === "BUY" ? 1 : -1;
   const pnl = mark > 0 ? (mark - pos.entryPrice) * pos.qty * sideMul : 0;
+  const pnlPct = mark > 0 ? ((mark - pos.entryPrice) / pos.entryPrice) * 100 * sideMul : 0;
   const isLive = pos.mode === "live";
+  const pnlColor = pnl >= 0 ? "#00FFB2" : "#FF4D6D";
 
   return (
     <View style={[styles.posRow, { borderBottomColor: colors.border }]}>
@@ -51,15 +67,18 @@ function PositionRow({ pos, onClose }: { pos: OpenPosition; onClose: () => void 
         <Text style={[styles.posDetail, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
           {pos.qty.toFixed(6)} @ ${pos.entryPrice.toFixed(2)} → ${mark > 0 ? mark.toFixed(2) : "…"}
         </Text>
+        {history.length > 2 && (
+          <SparklineChart data={history} width={80} height={20} color={pnlColor} strokeWidth={1} />
+        )}
       </View>
       <View style={styles.posRight}>
-        <Text style={[styles.posPnl, { color: pnl >= 0 ? "#00FFB2" : "#FF4D6D", fontFamily: "Inter_700Bold" }]}>
+        <Text style={[styles.posPnl, { color: pnlColor, fontFamily: "Inter_700Bold" }]}>
           {pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}
         </Text>
-        <Pressable
-          onPress={onClose}
-          style={[styles.closeBtn, { borderColor: colors.border }]}
-        >
+        <Text style={[styles.posPnlPct, { color: pnlColor }]}>
+          {pnlPct >= 0 ? "+" : ""}{pnlPct.toFixed(2)}%
+        </Text>
+        <Pressable onPress={onClose} style={[styles.closeBtn, { borderColor: colors.border }]}>
           <Feather name="x" size={14} color={colors.mutedForeground} />
         </Pressable>
       </View>
@@ -75,7 +94,7 @@ export default function PortfolioScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const { data: riskStatus } = useQuery<RiskStatus>({
+  const { data: riskStatus, isLoading: riskLoading } = useQuery<RiskStatus>({
     queryKey: ["risk-status"],
     queryFn: () => apiGet<RiskStatus>("/risk/status"),
     refetchInterval: 5000,
@@ -120,138 +139,129 @@ export default function PortfolioScreen() {
     setRefreshing(false);
   };
 
+  const pnl = stats?.realizedPnlUsd ?? 0;
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-    <ScrollView
-      contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00FFB2" />}
-      showsVerticalScrollIndicator={false}
-    >
-      <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>Portfolio</Text>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00FFB2" />}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>Portfolio</Text>
 
-      <View style={styles.armRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.armBtn,
-            {
-              backgroundColor: isArmed ? "#f59e0b18" : "#00FFB218",
-              borderColor: isArmed ? "#f59e0b66" : "#00FFB266",
-              opacity: pressed || isKilled ? 0.6 : 1,
-            },
-          ]}
-          disabled={isKilled || armMutation.isPending}
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            armMutation.mutate(!isArmed);
-          }}
-        >
-          {armMutation.isPending
-            ? <ActivityIndicator color="#00FFB2" size="small" />
-            : <Feather name="shield" size={18} color={isArmed ? "#f59e0b" : "#00FFB2"} />}
-          <Text style={[styles.armText, { color: isArmed ? "#f59e0b" : "#00FFB2", fontFamily: "Inter_700Bold" }]}>
-            {isArmed ? "DISARM LIVE" : "ARM LIVE"}
-          </Text>
-        </Pressable>
+        <View style={styles.armRow}>
+          <Pressable
+            style={({ pressed }) => [styles.armBtn, { backgroundColor: isArmed ? "#f59e0b18" : "#00FFB218", borderColor: isArmed ? "#f59e0b66" : "#00FFB266", opacity: pressed || isKilled ? 0.6 : 1 }]}
+            disabled={isKilled || armMutation.isPending}
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); armMutation.mutate(!isArmed); }}
+          >
+            {armMutation.isPending
+              ? <ActivityIndicator color="#00FFB2" size="small" />
+              : <Feather name="shield" size={18} color={isArmed ? "#f59e0b" : "#00FFB2"} />}
+            <Text style={[styles.armText, { color: isArmed ? "#f59e0b" : "#00FFB2", fontFamily: "Inter_700Bold" }]}>
+              {isArmed ? "DISARM LIVE" : "ARM LIVE"}
+            </Text>
+          </Pressable>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.killBtn,
-            {
-              backgroundColor: isKilled ? "#FF4D6D18" : "#ffffff08",
-              borderColor: isKilled ? "#FF4D6D66" : colors.border,
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-            killMutation.mutate(!isKilled);
-          }}
-        >
-          {killMutation.isPending
-            ? <ActivityIndicator color="#FF4D6D" size="small" />
-            : <Feather name="alert-octagon" size={18} color={isKilled ? "#FF4D6D" : colors.mutedForeground} />}
-          <Text style={[styles.killText, { color: isKilled ? "#FF4D6D" : colors.mutedForeground, fontFamily: "Inter_700Bold" }]}>
-            {isKilled ? "RELEASE" : "KILL"}
-          </Text>
-        </Pressable>
-      </View>
-
-      {isKilled && (
-        <View style={[styles.alertBanner, { backgroundColor: "#FF4D6D18", borderColor: "#FF4D6D55" }]}>
-          <Feather name="alert-octagon" size={14} color="#FF4D6D" />
-          <Text style={[styles.alertText, { color: "#FF4D6D", fontFamily: "Inter_500Medium" }]}>
-            Kill switch aktif — tüm canlı emirler engellendi
-          </Text>
+          <Pressable
+            style={({ pressed }) => [styles.killBtn, { backgroundColor: isKilled ? "#FF4D6D18" : "#ffffff08", borderColor: isKilled ? "#FF4D6D66" : colors.border, opacity: pressed ? 0.7 : 1 }]}
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); killMutation.mutate(!isKilled); }}
+          >
+            {killMutation.isPending
+              ? <ActivityIndicator color="#FF4D6D" size="small" />
+              : <Feather name="alert-octagon" size={18} color={isKilled ? "#FF4D6D" : colors.mutedForeground} />}
+            <Text style={[styles.killText, { color: isKilled ? "#FF4D6D" : colors.mutedForeground, fontFamily: "Inter_700Bold" }]}>
+              {isKilled ? "RELEASE" : "KILL"}
+            </Text>
+          </Pressable>
         </View>
-      )}
 
-      <View style={styles.statsRow}>
-        {[
-          { label: "Today PnL", val: `${(stats?.realizedPnlUsd ?? 0) >= 0 ? "+" : ""}$${(stats?.realizedPnlUsd ?? 0).toFixed(2)}`, color: (stats?.realizedPnlUsd ?? 0) >= 0 ? "#00FFB2" : "#FF4D6D" },
-          { label: "Open Pos.", val: `${riskStatus?.open_positions ?? 0}`, color: colors.blue },
-          { label: "Gross Exp.", val: `$${(riskStatus?.gross_exposure_usd ?? 0).toFixed(0)}`, color: colors.foreground },
-          { label: "Loss Budget", val: `$${(riskStatus?.daily_loss_remaining_usd ?? 0).toFixed(0)}`, color: (riskStatus?.daily_loss_remaining_usd ?? 100) < 20 ? "#f59e0b" : colors.foreground },
-        ].map((s) => (
-          <View key={s.label} style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>{s.label}</Text>
-            <Text style={[styles.statVal, { color: s.color, fontFamily: "Inter_700Bold" }]}>{s.val}</Text>
+        {isKilled && (
+          <View style={[styles.alertBanner, { backgroundColor: "#FF4D6D18", borderColor: "#FF4D6D55" }]}>
+            <Feather name="alert-octagon" size={14} color="#FF4D6D" />
+            <Text style={[styles.alertText, { color: "#FF4D6D", fontFamily: "Inter_500Medium" }]}>
+              Kill switch aktif — tüm canlı emirler engellendi
+            </Text>
           </View>
-        ))}
-      </View>
+        )}
 
-      <View style={[styles.posSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.posHeader}>
-          <Text style={[styles.posSectionTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-            Open Positions ({positions.length})
-          </Text>
-          {positions.length > 0 && (
-            <Pressable
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); flattenMutation.mutate(); }}
-              style={[styles.flattenBtn, { borderColor: "#FF4D6D66" }]}
-            >
-              <Text style={[styles.flattenText, { color: "#FF4D6D", fontFamily: "Inter_600SemiBold" }]}>FLATTEN ALL</Text>
-            </Pressable>
+        <View style={styles.statsRow}>
+          {riskLoading ? (
+            <>
+              <PortfolioStatSkeleton />
+              <PortfolioStatSkeleton />
+              <PortfolioStatSkeleton />
+              <PortfolioStatSkeleton />
+            </>
+          ) : (
+            [
+              { label: "Today PnL", val: `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`, color: pnl >= 0 ? "#00FFB2" : "#FF4D6D" },
+              { label: "Open Pos.", val: `${riskStatus?.open_positions ?? 0}`, color: colors.blue },
+              { label: "Gross Exp.", val: `$${(riskStatus?.gross_exposure_usd ?? 0).toFixed(0)}`, color: colors.foreground },
+              { label: "Loss Budget", val: `$${(riskStatus?.daily_loss_remaining_usd ?? 0).toFixed(0)}`, color: (riskStatus?.daily_loss_remaining_usd ?? 100) < 20 ? "#f59e0b" : colors.foreground },
+            ].map((s) => (
+              <View key={s.label} style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[styles.statLabel, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>{s.label}</Text>
+                <Text style={[styles.statVal, { color: s.color, fontFamily: "Inter_700Bold" }]}>{s.val}</Text>
+              </View>
+            ))
           )}
         </View>
 
-        {positions.length === 0 ? (
-          <View style={styles.emptyPos}>
-            <Feather name="layers" size={24} color={colors.mutedForeground} />
-            <Text style={[styles.emptyText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>Açık pozisyon yok</Text>
+        <View style={[styles.posSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.posHeader}>
+            <Text style={[styles.posSectionTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+              Open Positions ({positions.length})
+            </Text>
+            {positions.length > 0 && (
+              <Pressable
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); flattenMutation.mutate(); }}
+                style={[styles.flattenBtn, { borderColor: "#FF4D6D66" }]}
+              >
+                <Text style={[styles.flattenText, { color: "#FF4D6D", fontFamily: "Inter_600SemiBold" }]}>FLATTEN ALL</Text>
+              </Pressable>
+            )}
           </View>
-        ) : (
-          positions.map((p) => (
-            <PositionRow
-              key={p.intentId}
-              pos={p}
-              onClose={() => closeMutation.mutate({ intentId: p.intentId, exitPrice: 0 })}
-            />
-          ))
-        )}
-      </View>
 
-      <View style={[styles.riskCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.riskTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>Risk Limits (sunucu taraflı)</Text>
-        {profile && [
-          ["Max Leverage", `${profile.maxLeverage}x`],
-          ["Max Position", `$${profile.maxPositionSizeUsd}`],
-          ["Max Gross Exp.", `$${profile.maxGrossExposureUsd}`],
-          ["Daily Loss Limit", `$${profile.dailyLossLimitUsd}`],
-          ["Max Drawdown", `${profile.maxDrawdownPct}%`],
-          ["Min Confidence", `${profile.minConfidenceCore}% (core)`],
-          ["Cooldown/Symbol", `${profile.cooldownSecPerSymbol}s`],
-        ].map(([label, val]) => (
-          <View key={label as string} style={[styles.riskRow, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.riskLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>{label}</Text>
-            <Text style={[styles.riskVal, { color: colors.foreground, fontFamily: "Inter_500Medium" }]}>{val}</Text>
-          </View>
-        ))}
-      </View>
-    </ScrollView>
-    <AgentChatSheet
-      pageId="portfolio"
-      pageContext="Portfolio sayfası — açık pozisyonlar, ARM/KILL switch, günlük PnL, risk limitleri"
-    />
+          {positions.length === 0 ? (
+            <View style={styles.emptyPos}>
+              <Feather name="layers" size={24} color={colors.mutedForeground} />
+              <Text style={[styles.emptyText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>Açık pozisyon yok</Text>
+            </View>
+          ) : (
+            positions.map((p) => (
+              <PositionRow
+                key={p.intentId}
+                pos={p}
+                onClose={() => closeMutation.mutate({ intentId: p.intentId, exitPrice: 0 })}
+              />
+            ))
+          )}
+        </View>
+
+        <View style={[styles.riskCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.riskTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>Risk Limits (sunucu taraflı)</Text>
+          {profile && [
+            ["Max Leverage", `${profile.maxLeverage}x`],
+            ["Max Position", `$${profile.maxPositionSizeUsd}`],
+            ["Max Gross Exp.", `$${profile.maxGrossExposureUsd}`],
+            ["Daily Loss Limit", `$${profile.dailyLossLimitUsd}`],
+            ["Max Drawdown", `${profile.maxDrawdownPct}%`],
+            ["Min Confidence", `${profile.minConfidenceCore}% (core)`],
+            ["Cooldown/Symbol", `${profile.cooldownSecPerSymbol}s`],
+          ].map(([label, val]) => (
+            <View key={label as string} style={[styles.riskRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.riskLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>{label}</Text>
+              <Text style={[styles.riskVal, { color: colors.foreground, fontFamily: "Inter_500Medium" }]}>{val}</Text>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+      <AgentChatSheet
+        pageId="portfolio"
+        pageContext="Portfolio sayfası — açık pozisyonlar, ARM/KILL switch, günlük PnL, risk limitleri"
+      />
     </View>
   );
 }
@@ -284,9 +294,10 @@ const styles = StyleSheet.create({
   posSymbol: { fontSize: 14 },
   posSide: { fontSize: 12 },
   posDetail: { fontSize: 12 },
-  posRight: { alignItems: "flex-end", gap: 6 },
+  posRight: { alignItems: "flex-end", gap: 4 },
   posPnl: { fontSize: 16 },
-  closeBtn: { padding: 6, borderRadius: 6, borderWidth: 1 },
+  posPnlPct: { fontSize: 10, fontFamily: "Inter_500Medium" },
+  closeBtn: { padding: 6, borderRadius: 6, borderWidth: 1, marginTop: 2 },
   emptyPos: { alignItems: "center", padding: 24, gap: 8 },
   emptyText: { fontSize: 14 },
   riskCard: { borderRadius: 14, borderWidth: 1, overflow: "hidden" },

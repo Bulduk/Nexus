@@ -1,19 +1,20 @@
 import { Feather } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  FlatList,
   Platform,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { FlashList } = require("@shopify/flash-list") as { FlashList: React.ComponentType<any> };
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { apiGet, type Signal } from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
+import { SignalCardSkeleton } from "@/components/SkeletonLoader";
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 
@@ -169,31 +170,41 @@ export default function SignalsScreen() {
         })}
       </View>
 
-      <FlatList
-        data={signals}
-        keyExtractor={(item) => item.timestamp + item.symbol}
-        renderItem={({ item }) => (
-          <SignalCard
-            signal={item}
-            expanded={!!expanded[item.timestamp + item.symbol]}
-            onToggle={() => toggle(item.timestamp + item.symbol)}
-          />
-        )}
-        contentContainerStyle={[styles.list, { paddingBottom: bottomPad + 160 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00FFB2" />}
-        scrollEnabled={signals.length > 0}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Feather name="radio" size={32} color={colors.mutedForeground} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-              {isLoading ? "Sinyal hesaplanıyor…" : "Sinyal bulunamadı"}
-            </Text>
-            <Text style={[styles.emptySub, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              {isLoading ? "RSI · EMA · MACD · ATR analiz ediliyor" : "Yeniden denemek için aşağı çek"}
-            </Text>
-          </View>
-        }
-      />
+      {isLoading ? (
+        <View style={[styles.list, { gap: 10 }]}>
+          <SignalCardSkeleton />
+          <SignalCardSkeleton />
+        </View>
+      ) : (
+        <FlashList
+          data={signals}
+          keyExtractor={(item: Signal) => item.timestamp + item.symbol}
+          estimatedItemSize={160}
+          renderItem={({ item }: { item: Signal }) => (
+            <SignalCard
+              signal={item}
+              expanded={!!expanded[item.timestamp + item.symbol]}
+              onToggle={() => toggle(item.timestamp + item.symbol)}
+            />
+          )}
+          contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: bottomPad + 160 } as any}
+          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+          ListEmptyComponent={() => (
+            <View style={styles.empty}>
+              <Feather name="radio" size={32} color={colors.mutedForeground} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+                Sinyal bulunamadı
+              </Text>
+              <Text style={[styles.emptySub, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                Yeniden denemek için aşağı çek
+              </Text>
+            </View>
+          )}
+        />
+      )}
+
       <AgentChatSheet
         pageId="signals"
         pageContext="Signals sayfası — BTC/ETH/SOL/BNB sinyal taraması, RSI/EMA/MACD analizi"
@@ -212,7 +223,7 @@ const styles = StyleSheet.create({
   symbolBar: { flexDirection: "row", paddingHorizontal: 12, paddingVertical: 8, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   symBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
   symText: { fontSize: 12, letterSpacing: 0.5 },
-  list: { padding: 12, gap: 10 },
+  list: { padding: 12 },
   card: { borderRadius: 14, borderWidth: 1, overflow: "hidden" },
   cardTop: { flexDirection: "row", padding: 14, gap: 8 },
   cardLeft: { flex: 1, gap: 6 },
