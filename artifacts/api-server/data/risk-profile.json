@@ -1,0 +1,15 @@
+{
+  "maxLeverage": 3,
+  "maxPositionSizeUsd": 250,
+  "maxGrossExposureUsd": 1000,
+  "maxOpenPositions": 4,
+  "dailyLossLimitUsd": 100,
+  "maxDrawdownPct": 15,
+  "minConfidenceCore": 70,
+  "minConfidenceExternal": 85,
+  "cooldownSecPerSymbol": 60,
+  "maxAtrPct": 4,
+  "killSwitchEngaged": false,
+  "liveTradingArmed": false,
+  "updatedAt": 1777770805321
+}

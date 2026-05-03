@@ -1,14 +1,15 @@
-import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert } from 'lucide-react';
+import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert, TrendingUp } from 'lucide-react';
 import { clsx } from 'clsx';
 import { usePersistentStore } from '../../state/persistentStore';
 
 const NAV_ITEMS = [
-  { id: 'patrol', icon: TerminalSquare, label: 'Control', subtitle: 'AI Chat' },
-  { id: 'signals', icon: Activity, label: 'Signals', subtitle: 'Live Feed' },
-  { id: 'portfolio', icon: Wallet, label: 'Portfolio', subtitle: 'Risk & Exec' },
-  { id: 'agents', icon: BrainCircuit, label: 'Agents', subtitle: 'AI Team' },
-  { id: 'trading', icon: Network, label: 'Config', subtitle: 'Exchanges' },
-  { id: 'admin', icon: Settings, label: 'Admin', subtitle: 'Vault & Keys' },
+  { id: 'patrol',   icon: TerminalSquare, label: 'Control',  subtitle: 'AI Chat' },
+  { id: 'signals',  icon: Activity,       label: 'Signals',  subtitle: 'Live Feed' },
+  { id: 'strategy', icon: TrendingUp,     label: 'Strategy', subtitle: 'Bot & Backtest' },
+  { id: 'portfolio',icon: Wallet,         label: 'Portfolio',subtitle: 'Risk & Exec' },
+  { id: 'agents',   icon: BrainCircuit,   label: 'Agents',   subtitle: 'AI Team' },
+  { id: 'trading',  icon: Network,        label: 'Config',   subtitle: 'Exchanges' },
+  { id: 'admin',    icon: Settings,       label: 'Admin',    subtitle: 'Vault & Keys' },
 ];
 
 export function Sidebar({ currentTab, setTab }: { currentTab: string, setTab: (t: string) => void }) {
@@ -69,17 +70,13 @@ export function Sidebar({ currentTab, setTab }: { currentTab: string, setTab: (t
   );
 }
 
-/**
- * Mobile-only bottom navigation bar. Replaces the side Sidebar on small
- * viewports and exposes the same set of tabs in a thumb-friendly layout.
- */
 export function MobileBottomNav({ currentTab, setTab }: { currentTab: string, setTab: (t: string) => void }) {
   return (
     <nav
       className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-black/95 backdrop-blur border-t border-[#1a1a1a]"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      <div className="grid grid-cols-6">
+      <div className="grid grid-cols-7">
         {NAV_ITEMS.map((item) => {
           const active = currentTab === item.id;
           const Icon = item.icon;
@@ -92,8 +89,8 @@ export function MobileBottomNav({ currentTab, setTab }: { currentTab: string, se
                 active ? "text-[#00FFB2]" : "text-gray-500 active:text-gray-300"
               )}
             >
-              <Icon size={18} />
-              <span className="text-[9px] font-semibold tracking-tight">{item.label}</span>
+              <Icon size={16} />
+              <span className="text-[8px] font-semibold tracking-tight">{item.label}</span>
               {active && <div className="w-1 h-1 rounded-full bg-[#00FFB2] shadow-[0_0_4px_#00FFB2] -mt-0.5" />}
             </button>
           );
@@ -103,10 +100,6 @@ export function MobileBottomNav({ currentTab, setTab }: { currentTab: string, se
   );
 }
 
-/**
- * Compact mobile top bar shown above the main content. Houses the brand mark
- * and the kill switch since the side Sidebar is hidden on small viewports.
- */
 export function MobileTopBar() {
   const killSwitchEngaged = usePersistentStore(s => s.killSwitchEngaged);
   const setKillSwitch = usePersistentStore(s => s.setKillSwitch);
