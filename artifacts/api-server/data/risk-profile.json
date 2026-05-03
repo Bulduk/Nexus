@@ -10,6 +10,7 @@
   "cooldownSecPerSymbol": 60,
   "maxAtrPct": 4,
   "killSwitchEngaged": false,
-  "liveTradingArmed": true,
-  "updatedAt": 1777798219996
+  "liveTradingArmed": false,
+  "executionMode": "paper",
+  "updatedAt": 1777802297577
 }

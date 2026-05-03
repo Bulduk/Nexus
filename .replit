@@ -1,4 +1,4 @@
-modules = ["nodejs-24"]
+modules = ["nodejs-24", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -50,3 +50,6 @@ BINANCE_API_SECRET = "o8rzmGAEpKXIe3W4kRRkV8drf096dgyNnOOdmLbbIt3kh8I8n0e4MiaP6h
 [userenv.production]
 BINANCE_API_KEY = "TrKwLjONX5h1OvcsKxweJ9K4rNRQ5WcTEMqiltvcCSR1Loe1sLHbWVK6IFfRO1RH"
 BINANCE_API_SECRET = "o8rzmGAEpKXIe3W4kRRkV8drf096dgyNnOOdmLbbIt3kh8I8n0e4MiaP6h8BBlDN"
+
+[nix]
+channel = "stable-25_05"

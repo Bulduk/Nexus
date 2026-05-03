@@ -14,6 +14,8 @@ const SignalEngine    = lazy(() => import("./components/SignalEngine"));
 const StrategyPanel   = lazy(() => import("./components/StrategyPanel"));
 const AgentsPanel     = lazy(() => import("./components/AgentsPanel"));
 const PredictionPanel = lazy(() => import("./components/PredictionPanel"));
+const WatchlistPanel  = lazy(() => import("./components/WatchlistPanel"));
+const CouncilPanel    = lazy(() => import("./components/CouncilPanel"));
 
 function TabLoader() {
   return (
@@ -82,6 +84,15 @@ export default function App() {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
+  // ── Execution mode from server (synced on mount) ───────────────────────
+  const [execMode, setExecMode] = useState<string>("paper");
+  useEffect(() => {
+    fetch("/api/risk/status")
+      .then((r) => r.json())
+      .then((d: any) => { if (d?.execution_mode) setExecMode(d.execution_mode); })
+      .catch(() => {});
+  }, []);
+
   // ── Tickers (refreshed every 15 s — server caches at 10 s TTL) ─────────
   const { data: tickers, loading } = useTickers(
     ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"],
@@ -141,6 +152,8 @@ export default function App() {
               {tab === "prediction" && <PredictionPanel />}
               {tab === "trading"    && <AdminPanel forceSection="trading" />}
               {tab === "admin"      && <AdminPanel forceSection="nasa" />}
+              {tab === "watchlist"  && <WatchlistPanel />}
+              {tab === "council"    && <CouncilPanel />}
             </Suspense>
           </div>
         </main>

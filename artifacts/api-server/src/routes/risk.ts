@@ -6,6 +6,8 @@ import {
   armLiveTrading,
   getDailyStats,
   recordEquitySnapshot,
+  setExecutionMode,
+  type ExecutionMode,
 } from "../lib/risk";
 import { listOpenPositions, appendEntry } from "../lib/ledger";
 
@@ -42,11 +44,64 @@ router.post("/risk/arm", (req, res) => {
   res.json(next);
 });
 
+/**
+ * POST /api/risk/mode
+ * Body: { mode: "paper" | "semi" | "auto_confirm" | "full_auto" }
+ *
+ * Mod açıklamaları:
+ *   paper        — Tüm emirler simülasyon, gerçek para harcanmaz
+ *   semi         — Sinyaller üretilir, kullanıcı manuel onaylar
+ *   auto_confirm — Sinyal üretilir, 10sn onay penceresi açılır, iptal etmezsen gönderilir
+ *   full_auto    — Tam otonom, her şeyi sistem yapar
+ */
+router.post("/risk/mode", (req, res) => {
+  const mode = req.body?.mode as ExecutionMode | undefined;
+  const validModes: ExecutionMode[] = ["paper", "semi", "auto_confirm", "full_auto"];
+
+  if (!mode || !validModes.includes(mode)) {
+    res.status(400).json({
+      error: "invalid_mode",
+      valid: validModes,
+      current: loadRiskProfile().executionMode,
+    });
+    return;
+  }
+
+  const next = setExecutionMode(mode);
+  appendEntry({
+    type: "note",
+    detail: `execution mode changed → ${mode}`,
+    data: { mode },
+  });
+
+  const modeDescriptions: Record<ExecutionMode, string> = {
+    paper: "Paper trading — tüm emirler simülasyon",
+    semi: "Semi-auto — sinyaller üretilir, manuel onay gerekir",
+    auto_confirm: "Auto-confirm — 10sn onay penceresi, sessiz kalırsan emir gönderilir",
+    full_auto: "Full-auto — tam otonom execution",
+  };
+
+  res.json({
+    ok: true,
+    mode,
+    description: modeDescriptions[mode],
+    profile: next,
+  });
+});
+
 router.get("/risk/status", (_req, res) => {
   const profile = loadRiskProfile();
   const stats = getDailyStats();
   const open = listOpenPositions();
   const grossExposure = open.reduce((s, p) => s + p.notionalUsd, 0);
+
+  const modeDescriptions: Record<string, string> = {
+    paper: "Paper trading",
+    semi: "Semi-auto (manuel onay)",
+    auto_confirm: "Auto-confirm (10sn pencere)",
+    full_auto: "Tam otonom",
+  };
+
   res.json({
     profile,
     stats,
@@ -54,6 +109,8 @@ router.get("/risk/status", (_req, res) => {
     gross_exposure_usd: Number(grossExposure.toFixed(2)),
     daily_loss_remaining_usd: Math.max(0, profile.dailyLossLimitUsd + stats.realizedPnlUsd),
     capacity_remaining_usd: Math.max(0, profile.maxGrossExposureUsd - grossExposure),
+    execution_mode: profile.executionMode,
+    execution_mode_description: modeDescriptions[profile.executionMode] ?? profile.executionMode,
   });
 });
 

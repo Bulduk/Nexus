@@ -1,10 +1,12 @@
-import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert, TrendingUp, LineChart } from 'lucide-react';
+import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert, TrendingUp, LineChart, ListChecks, Users } from 'lucide-react';
 import { clsx } from 'clsx';
 import { usePersistentStore } from '../../state/persistentStore';
 
 const NAV_ITEMS = [
   { id: 'patrol',     icon: TerminalSquare, label: 'Control',    subtitle: 'AI Chat' },
   { id: 'signals',    icon: Activity,       label: 'Signals',    subtitle: 'Live Feed' },
+  { id: 'watchlist',  icon: ListChecks,     label: 'Watchlist',  subtitle: 'Coin Takip' },
+  { id: 'council',    icon: Users,          label: 'Council',    subtitle: 'Ortak Akıl' },
   { id: 'strategy',   icon: TrendingUp,     label: 'Strategy',   subtitle: 'Bot & Backtest' },
   { id: 'portfolio',  icon: Wallet,         label: 'Portfolio',  subtitle: 'Risk & Exec' },
   { id: 'agents',     icon: BrainCircuit,   label: 'Agents',     subtitle: 'AI Team' },

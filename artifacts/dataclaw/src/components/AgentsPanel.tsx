@@ -431,6 +431,25 @@ export default function AgentsPanel() {
     for (const a of AGENTS) out[a.id] = makeDefaultConfig(a.id);
     return out;
   });
+
+  // Sync models from DB on mount
+  useEffect(() => {
+    fetch("/api/agents/config")
+      .then((r) => r.json())
+      .then((data: { agents?: Array<{ agentId: string; model: string; enabled: boolean }> }) => {
+        if (!data.agents) return;
+        setConfigs((prev) => {
+          const next = { ...prev };
+          for (const a of data.agents!) {
+            if (next[a.agentId]) {
+              next[a.agentId] = { ...next[a.agentId], model: a.model, enabled: a.enabled };
+            }
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
+  }, []);
   const [stats, setStats] = useState<Record<string, { trades: number; winRate: number; pnl: number; latency: number }>>(() => {
     const out: Record<string, any> = {};
     for (const a of AGENTS) out[a.id] = { trades: 0, winRate: 0.67, pnl: 0, latency: 350 };

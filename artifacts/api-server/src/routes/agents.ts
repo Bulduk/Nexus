@@ -1,113 +1,67 @@
 import { Router, type IRouter } from "express";
+import {
+  listAgentConfigs,
+  getAgentConfig,
+  updateAgentConfig,
+  getAgentModel,
+} from "../lib/agentConfigs";
+
+export { getAgentModel };
 
 const router: IRouter = Router();
 
-interface AgentConfig {
-  id: string;
-  name: string;
-  source: string;
-  role: string;
-  model: string;
-  prompt: string;
-  enabled: boolean;
-  risk_level: string;
-  confidence_threshold: number;
-  capabilities: string[];
-  api_endpoint?: string;
-  repo_url?: string;
-}
-
-const coreAgents: AgentConfig[] = [
-  {
-    id: "openclaw",
-    name: "OpenClaw",
-    source: "core",
-    role: "executor",
-    model: "claude-sonnet-4-20250514",
-    prompt: "Execution routing & order management",
-    enabled: true,
-    risk_level: "medium",
-    confidence_threshold: 70,
-    capabilities: ["order_routing", "position_management"],
-  },
-  {
-    id: "mirofish",
-    name: "Mirofish",
-    source: "core",
-    role: "signal",
-    model: "claude-sonnet-4-20250514",
-    prompt: "Multi-timeframe signal generation",
-    enabled: true,
-    risk_level: "medium",
-    confidence_threshold: 70,
-    capabilities: ["momentum", "structure", "divergence"],
-  },
-  {
-    id: "betafish",
-    name: "Betafish",
-    source: "core",
-    role: "arbitrage",
-    model: "claude-sonnet-4-20250514",
-    prompt: "Cross-exchange arbitrage scanning",
-    enabled: true,
-    risk_level: "medium",
-    confidence_threshold: 70,
-    capabilities: ["arbitrage", "funding_rate"],
-  },
-  {
-    id: "onyx",
-    name: "Onyx",
-    source: "core",
-    role: "research",
-    model: "claude-sonnet-4-20250514",
-    prompt: "Market research, news & sentiment",
-    enabled: true,
-    risk_level: "high",
-    confidence_threshold: 70,
-    capabilities: ["sentiment", "news", "research"],
-  },
-];
-
-const installedAgents = new Map<string, AgentConfig>();
-coreAgents.forEach((a) => installedAgents.set(a.id, a));
-
-// ── In-memory config overrides (persist for process lifetime) ──────────────
-const agentConfigOverrides: Record<string, Partial<AgentConfig>> = {};
-
-/** Returns the effective model for a given agent — used by AI route handlers */
-export function getAgentModel(agentId: string, fallback = "claude-sonnet-4-20250514"): string {
-  return (
-    agentConfigOverrides[agentId]?.model ??
-    installedAgents.get(agentId)?.model ??
-    fallback
-  );
-}
-
-// ── ROUTES ────────────────────────────────────────────────────────────────
-
+// GET /api/agents — tüm ajanlıarı listele
 router.get("/agents", (_req, res) => {
-  res.json(Array.from(installedAgents.values()));
+  const agents = listAgentConfigs().map((a) => ({
+    id: a.agentId,
+    name: a.name,
+    source: a.source,
+    role: a.role,
+    model: a.model,
+    prompt: a.systemPrompt ?? "",
+    enabled: a.enabled,
+    risk_level: a.riskLevel,
+    confidence_threshold: a.confidenceThreshold,
+    capabilities: a.capabilities,
+    api_endpoint: a.apiEndpoint,
+    repo_url: a.repoUrl,
+    extra: a.extra,
+  }));
+  res.json(agents);
 });
 
-/** GET /api/agents/config — return current config for all core agents */
+// GET /api/agents/config — tüm ajan configlerini döndür
 router.get("/agents/config", (_req, res) => {
-  const agents = Array.from(installedAgents.values()).map((a) => ({
-    ...a,
-    ...(agentConfigOverrides[a.id] ?? {}),
-  }));
+  const agents = listAgentConfigs();
   res.json({ agents });
 });
 
-/** POST /api/agents/config — update model / flags for a single agent */
-router.post("/agents/config", (req, res) => {
+/**
+ * POST /api/agents/config
+ * Body: { agentId, model?, enabled?, systemPrompt?, confidenceThreshold?, ... }
+ * Her ajana ayrı model, prompt ve threshold atanabilir.
+ *
+ * Desteklenen modeller:
+ * - claude-haiku-4-5          (hızlı, ucuz — execution/arbitrage için)
+ * - claude-sonnet-4-5         (dengeli — signal/research için)
+ * - claude-sonnet-4-20250514  (en güçlü claude)
+ * - claude-opus-4-5           (en kapsamlı, yavaş)
+ */
+router.post("/agents/config", async (req, res) => {
   const {
     agentId,
     model,
     enabled,
+    systemPrompt,
+    confidenceThreshold,
+    riskLevel,
+    capabilities,
     delegation,
     memory,
     backtesting,
     tasks,
+    apiEndpoint,
+    repoUrl,
   } = req.body ?? {};
 
   if (!agentId || typeof agentId !== "string") {
@@ -115,31 +69,42 @@ router.post("/agents/config", (req, res) => {
     return;
   }
 
-  const base = installedAgents.get(agentId);
-  if (!base) {
-    res.status(404).json({ error: `Agent '${agentId}' not found` });
-    return;
+  const patch: Record<string, unknown> = {};
+  if (model !== undefined) patch["model"] = String(model);
+  if (enabled !== undefined) patch["enabled"] = Boolean(enabled);
+  if (systemPrompt !== undefined) patch["systemPrompt"] = String(systemPrompt);
+  if (confidenceThreshold !== undefined)
+    patch["confidenceThreshold"] = Math.max(50, Math.min(100, Number(confidenceThreshold)));
+  if (riskLevel !== undefined) patch["riskLevel"] = String(riskLevel);
+  if (capabilities !== undefined && Array.isArray(capabilities))
+    patch["capabilities"] = capabilities.map(String);
+  if (apiEndpoint !== undefined) patch["apiEndpoint"] = String(apiEndpoint);
+  if (repoUrl !== undefined) patch["repoUrl"] = String(repoUrl);
+
+  // UI-only extras (delegation, memory, etc.)
+  const currentExtra = getAgentConfig(agentId)?.extra ?? {};
+  const extra = { ...currentExtra };
+  if (delegation !== undefined) extra["delegation"] = Boolean(delegation);
+  if (memory !== undefined) extra["memory"] = Boolean(memory);
+  if (backtesting !== undefined) extra["backtesting"] = Boolean(backtesting);
+  if (tasks !== undefined) extra["tasks"] = tasks;
+  if (Object.keys(extra).length > 0) patch["extra"] = extra;
+
+  try {
+    const updated = await updateAgentConfig(agentId, patch as Parameters<typeof updateAgentConfig>[1]);
+    req.log.info({ agentId, patch: Object.keys(patch) }, "agent config updated");
+    res.json({
+      agent: {
+        id: updated.agentId,
+        ...updated,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: "update_failed", detail: String(err) });
   }
-
-  const patch: Partial<AgentConfig & { delegation?: boolean; memory?: boolean; backtesting?: boolean; tasks?: Record<string, boolean> }> = {};
-  if (model    !== undefined) patch.model   = String(model);
-  if (enabled  !== undefined) patch.enabled = Boolean(enabled);
-  // store extra fields in the override as-is (delegation/memory/backtesting/tasks are UI-only)
-  if (delegation  !== undefined) (patch as any).delegation  = Boolean(delegation);
-  if (memory      !== undefined) (patch as any).memory      = Boolean(memory);
-  if (backtesting !== undefined) (patch as any).backtesting = Boolean(backtesting);
-  if (tasks       !== undefined) (patch as any).tasks       = tasks;
-
-  agentConfigOverrides[agentId] = {
-    ...(agentConfigOverrides[agentId] ?? {}),
-    ...patch,
-  };
-
-  const updated = { ...base, ...agentConfigOverrides[agentId] };
-  req.log.info({ agentId, patch }, "agent config updated");
-  res.json({ agent: updated });
 });
 
+// POST /api/agents/add/repo — repo/plugin ekleme
 router.post("/agents/add/repo", async (req, res) => {
   const {
     repo_url = "",
@@ -182,7 +147,7 @@ router.post("/agents/add/repo", async (req, res) => {
       status: "success",
       repo_type: repoType,
       display_type: displayType,
-      analysis: `[Pre-flight Check] Repo: ${displayType}. Sandbox okuma izni onaylandı. Hedef Ajan: ${target_agent || "Tümü"}.`,
+      analysis: `[Pre-flight Check] Repo: ${displayType}. Hedef Ajan: ${target_agent || "Tümü"}.`,
     });
     return;
   }
@@ -190,11 +155,8 @@ router.post("/agents/add/repo", async (req, res) => {
   if (threshold < 85 && !isModel) {
     res.status(403).json({
       status: "rejected",
-      reason:
-        "PolicyGuard: Kurulum iptal edildi (Rollback). Minimum %85 güven sınırı aşılamadı.",
+      reason: "PolicyGuard: Minimum %85 güven sınırı aşılamadı.",
       rollback: true,
-      threshold_required: 85,
-      current_threshold: threshold,
     });
     return;
   }
@@ -204,49 +166,33 @@ router.post("/agents/add/repo", async (req, res) => {
     return;
   }
 
-  const id =
+  const agentId =
     String(name).toLowerCase().replace(/[^a-z0-9]/g, "_") +
     "_" +
     Math.floor(Math.random() * 1000);
 
-  if (isModel) {
+  try {
+    const newAgent = await updateAgentConfig(agentId, {
+      name: String(name),
+      source: "plugin",
+      role: String(role),
+      model: "claude-haiku-4-5",
+      enabled: true,
+      riskLevel: "medium",
+      confidenceThreshold: threshold,
+      capabilities: ["multi-agent-automation"],
+      repoUrl: String(repo_url),
+    });
+
     res.json({
       status: "success",
-      message: `UnifiedInstallerService: ${displayType} kaydı oluşturuldu. Endpoint admin panelinden atanmalı.`,
-      entity: {
-        id,
-        name,
-        repo_url,
-        source: "local_repo",
-        endpoint: "",
-        assignedTo: target_agent ?? "all",
-      },
+      message: `UnifiedInstallerService: ${displayType} kaydedildi.`,
+      entity: newAgent,
       repoType,
     });
-    return;
+  } catch (err) {
+    res.status(500).json({ status: "error", detail: String(err) });
   }
-
-  const entity: AgentConfig = {
-    id,
-    name,
-    source: "plugin",
-    role,
-    model: "custom",
-    prompt: `Orchestrated repo: ${repo_url}`,
-    enabled: true,
-    risk_level: "medium",
-    confidence_threshold: threshold,
-    capabilities: ["multi-agent-automation"],
-    repo_url,
-  };
-  installedAgents.set(id, entity);
-
-  res.json({
-    status: "success",
-    message: `UnifiedInstallerService: ${displayType} kaydedildi.`,
-    entity,
-    repoType,
-  });
 });
 
 export default router;
