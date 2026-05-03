@@ -175,7 +175,23 @@ Tablolar (subscription_plans): seed edildi, Stripe price ID'leri F5'te eklenecek
   - `getDecryptedUserKey(userId, exchange)` helper exported → trade.ts entegrasyonu için hazır
   - Güvenlik sertleştirmesi (architect bulguları sonrası): verify endpoint'inde per-key 15s cooldown + per-user 6/min limit (429), OWNER promotion artık `email_verified=true` zorunlu, auth cache TTL 30s→15s
 
-- **F5: Stripe Subscriptions** ⏭️ SIRADA — checkout, webhook → plan/usage sync, gating (USD/EUR/TRY)
-- **F6: Mobile UX Polish** — TradingView lightweight-charts, order book, snap-point sheet
-- **F7: Owner Dashboard** — tüm kullanıcılar, MRR, kill-all, audit log viewer
-- **F8: Live Trade Hardening + VPS Deploy** — OCO orders, reconciliation, Hetzner Frankfurt deploy guide
+### UI Strateji Güncellemesi (2026-05-03)
+**İki paralel UI:**
+- **Web (dataclaw)** = OWNER + ADMIN + PRO_USER paneli — gelişmiş kontrol (vault, agent config, owner dashboard, billing portal yönetimi). Trading masası seviyesinde detay.
+- **Mobile (nexus-mobile)** = Son kullanıcı (BASIC/PRO) sade deneyim — portföy, açık pozisyonlar, sinyal feed'i, push bildirim, "tek tap kapat", abonelik yönetimi.
+
+Aynı `/api` backend'ini paylaşıyorlar; ayrım sadece UI'da.
+
+- **F5: Ödeme Sistemi (Stripe + Kripto)** ⏭️ SIRADA
+  - **Stripe (Replit connector)**: 4 plan x 3 currency (USD/EUR/TRY) x 2 interval = 24 fiyat. Checkout + portal + webhook (`subscription.created/updated/deleted/invoice.paid`). User'ın `stripeCustomerId` + `stripeSubscriptionId` DB'ye yazılır.
+  - **Kripto ödeme (NOWPayments)**: BTC/ETH/USDT (TRC20+ERC20)/USDC/BNB. Manuel API key (`NOWPAYMENTS_API_KEY` + `NOWPAYMENTS_IPN_SECRET`). `POST /api/billing/crypto/invoice` → invoice URL, IPN webhook → subscription aktivasyon. Crypto ödeme sabit süre satın alır (1 ay/3 ay/yıllık), Stripe gibi recurring değil — bitince hatırlatma maili.
+  - Plan gating middleware: `requirePlan("PRO")` — trial bitti + ödeme yok → 402.
+  - UI: Web → BillingPanel (mevcut/değiştir/iptal), Mobile → PaywallSheet.
+
+- **F6: Mobile UX Polish** — Clerk Expo wiring + branded login, TradingView lightweight-charts, order book, snap-point sheet, push notifications (Expo), kullanıcı odaklı sade trading akışı (BASIC için "Smart Suggestions", PRO için manual order).
+
+- **F7: Owner Dashboard** — `/api/owner/*` (tüm kullanıcılar, MRR, kill-all, audit log viewer, usage analytics). Web only (mobile'da gizli). Sadece OWNER role.
+
+- **F8: Production Hardening + Self-Host Paketi**
+  - **Hosted (Hetzner Frankfurt)**: OCO orders, reconciliation worker, Sentry, deploy guide.
+  - **Self-Host (white-label)**: `docker-compose.yml` (api-server + postgres + caddy reverse-proxy), `.env.example`, `INSTALL.md` (Türkçe), opsiyonel `nexus-cli` setup wizard, lisans toggle (`SELF_HOSTED=true` → Stripe devre dışı, owner her zaman ENTERPRISE). Müşteri kendi Clerk + Binance + (varsa) Stripe key'ini girer. Pricing modeli: tek seferlik lisans + opsiyonel destek aboneliği.
