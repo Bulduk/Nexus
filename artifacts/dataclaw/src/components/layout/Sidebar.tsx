@@ -1,4 +1,4 @@
-import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert, TrendingUp, LineChart, ListChecks, Users, MoreHorizontal } from 'lucide-react';
+import { Network, Activity, BrainCircuit, Wallet, Settings, TerminalSquare, ShieldAlert, TrendingUp, LineChart, ListChecks, Users, MoreHorizontal, CreditCard } from 'lucide-react';
 import { clsx } from 'clsx';
 import { usePersistentStore } from '../../state/persistentStore';
 
@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { id: 'prediction', icon: LineChart,      label: 'Prediction', subtitle: 'Polymarket' },
   { id: 'trading',    icon: Network,        label: 'Config',     subtitle: 'Exchanges' },
   { id: 'admin',      icon: Settings,       label: 'Admin',      subtitle: 'Vault & Keys' },
+  { id: 'billing',    icon: CreditCard,     label: 'Billing',    subtitle: 'Plan & Ödeme' },
 ];
 
 // Mobile: show only the 5 most-used tabs

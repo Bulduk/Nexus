@@ -102,6 +102,8 @@ async function buildAll() {
       "electron",
       "ccxt",
       "@anthropic-ai/sdk",
+      "stripe",
+      "stripe-replit-sync",
     ],
     sourcemap: "linked",
     plugins: [
