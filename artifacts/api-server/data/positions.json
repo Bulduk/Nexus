@@ -1,13 +1,1 @@
-[
-  {
-    "intentId": "int_mog7rtdt_rd92rl",
-    "symbol": "BTC/USDT",
-    "side": "BUY",
-    "qty": 0.0015544041450777206,
-    "entryPrice": 77200,
-    "notionalUsd": 120.00000000000003,
-    "exchange": "paper-sim",
-    "mode": "paper",
-    "openedAt": 1777234900097
-  }
-]
+[]

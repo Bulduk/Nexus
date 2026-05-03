@@ -6,6 +6,7 @@ import AdminPanel from "./components/AdminPanel";
 import PortfolioPanel from "./components/PortfolioPanel";
 import ControlPlane from "./components/ControlPlane";
 import SignalEngine from "./components/SignalEngine";
+import StrategyPanel from "./components/StrategyPanel";
 import { useTickers } from "./hooks/useTickers";
 
 const STATIC_AUDIT_SHELL = {
@@ -82,12 +83,13 @@ export default function App() {
             className="relative z-10 flex-1 overflow-y-auto flex flex-col pb-16 md:pb-0"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4rem)' }}
           >
-            {tab === "patrol" && <ControlPlane auditData={auditData} />}
-            {tab === "signals" && <SignalEngine />}
-            {tab === "agents" && <AdminPanel forceSection="crewai" />}
-            {tab === "trading" && <AdminPanel forceSection="trading" />}
-            {tab === "portfolio" && <PortfolioPanel />}
-            {tab === "admin" && <AdminPanel forceSection="nasa" />}
+            {tab === "patrol"   && <ControlPlane auditData={auditData} />}
+            {tab === "signals"  && <SignalEngine />}
+            {tab === "strategy" && <StrategyPanel />}
+            {tab === "portfolio"&& <PortfolioPanel />}
+            {tab === "agents"   && <AdminPanel forceSection="crewai" />}
+            {tab === "trading"  && <AdminPanel forceSection="trading" />}
+            {tab === "admin"    && <AdminPanel forceSection="nasa" />}
           </div>
         </main>
       </div>

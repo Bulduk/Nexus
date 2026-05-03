@@ -11,39 +11,98 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Package manager**: pnpm
 - **TypeScript version**: 5.9
 - **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
-- **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
 
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
 
 ## Artifacts
 
-- **api-server** (`artifacts/api-server`) — Express 5 backend at `/api`. Routes:
-  - `/api/markets/{ticker,ohlcv,orderbook}` — public market data via CCXT
-  - `/api/chat` — Anthropic Claude (`claude-sonnet-4-6`) via Replit AI integration
-  - `/api/signals/stream` (SSE) + `/api/signals/snapshot?symbol=...` — multi-factor signal engine with `DecisionTrace` (RSI/EMA/MACD/ATR/orderflow → grade A–D + confluence 0–5)
-  - `/api/risk/{profile,status,arm,kill,equity-snapshot}` — server-persisted `RiskProfile` (`data/risk-profile.json`) with kill-switch and live-arm toggles
-  - `/api/intent/{evaluate,submit,close,flatten-all}` — full Intent → PolicyGuard (11 hard checks) → ccxt order with idempotent `clientOrderId` → JSONL ledger pipeline
-  - `/api/ledger` + `/api/ledger/positions` — append-only audit trail (`data/ledger.jsonl`) and server-side open positions (`data/positions.json`)
-  - `/api/agents/*`, legacy `/api/trade/*`, `/api/system/status`
-- **dataclaw** (`artifacts/dataclaw`) — React + Vite + Tailwind v4 trading dashboard ("Nexus O.S."). Nav (fixed labels): Control/AI Chat → Signals/Live Feed → Portfolio/Risk&Exec → Agents/AI Team → Config/Exchanges → Admin/Vault&Keys. The **Portfolio** tab (`PortfolioPanel`) has inner tabs: Live (risk sliders + ARM/KILL + Intent submitter with PolicyGuard preview + server-side open positions), Paper (legacy in-browser sim), Ledger (filterable audit trail). Calls `/api/*` root-relative through the proxy. State persisted in `localStorage` via zustand. Design: Atmospheric Glass tokens (bg #0b1326, glass cards, accent #00FFB2, text #dae2fd).
-- **nexus-mobile** (`artifacts/nexus-mobile`) — Expo React Native mobile app (preview at `/mobile/`). 5 tabs: Dashboard (live BTC/ETH/SOL/BNB tickers, kill switch, system status), Signals (DecisionTrace cards per symbol, grade A–D, polled 8s), Portfolio (ARM/KILL buttons, open positions, risk limits), Ledger (filterable audit log, 200 entries), Settings (risk stepper sliders, vault key info). Uses `lib/api.ts` with `EXPO_PUBLIC_DOMAIN` base URL. Colors match web Atmospheric Glass palette.
+- **api-server** (`artifacts/api-server`) — Express 5 backend at `/api`.
+  - `/api/markets/{ticker,ohlcv,orderbook}` — public market data via CCXT (KuCoin)
+  - `/api/chat` — Claude `claude-sonnet-4-6` via Replit AI integration
+  - `/api/signals/stream` (SSE) + `/api/signals/snapshot` — multi-factor signal engine (RSI/EMA/MACD/ATR/orderflow → grade A–D, confluence 0–5)
+  - `/api/risk/{profile,status,arm,kill,equity-snapshot}` — RiskProfile with kill-switch, arm toggles (`data/risk-profile.json`)
+  - `/api/intent/{evaluate,submit,close,flatten-all}` — Intent → PolicyGuard (11 checks) → ccxt order → JSONL ledger
+  - `/api/ledger` + `/api/ledger/positions` — audit trail (`data/ledger.jsonl`) + open positions (`data/positions.json`)
+  - `/api/strategy` — CRUD for strategies (`data/strategies.json`); 8 builtin strategies
+  - `/api/strategy/backtest` POST — replay historical OHLCV against any strategy; returns equity curve, Sharpe, Sortino, win rate, max DD, profit factor
+  - `/api/strategy/vibe` POST — NLP natural language → Claude → structured strategy params (JSON extraction)
+  - `/api/strategy/swarm` GET — run all 4 agents (Mirofish/Betafish/Onyx/OpenClaw) in parallel, returns individual signals + consensus
+  - `/api/strategy/evaluate` GET — quick single-strategy signal evaluation
+  - `/api/news/sentiment` GET — Claude-powered market sentiment for BTC/ETH/SOL/BNB from price action
 
-## Trading + AI Integration Notes
+- **dataclaw** (`artifacts/dataclaw`) — React + Vite + Tailwind v4 trading dashboard ("Nexus O.S.").
+  - **Navigation** (7 items): Control/AI Chat → Signals/Live Feed → **Strategy/Bot & Backtest** → Portfolio/Risk&Exec → Agents/AI Team → Config/Exchanges → Admin/Vault&Keys
+  - **StrategyPanel** (new): 5 inner tabs:
+    - Library — 8 builtin + custom strategies with expandable details
+    - Backtest — form (symbol/timeframe/limit) + equity curve chart + 9 metrics
+    - Sentiment — Claude AI market analysis per coin (sentiment score + headline + analysis)
+    - Vibe Agent — NLP chat (Turkish/English) → Claude → strategy definition + "Save Strategy" button
+    - Swarm — run Mirofish/Betafish/Onyx/OpenClaw simultaneously + consensus vote display
+  - Design: Atmospheric Glass tokens (bg #0b1326, glass cards, accent #00FFB2, text #dae2fd)
 
-- **Public market data**: CCXT with KuCoin by default (Binance.com is geo-blocked from Replit IPs with HTTP 451). Override with `PUBLIC_EXCHANGE` env var (any ccxt id, e.g. `okx`, `coinbase`, `kraken`). KuCoin orderbook depth is auto-snapped to 20 / 100 (its only allowed buckets).
-- **Live trading (real money)**: disabled unless `{EXCHANGE}_API_KEY` and `{EXCHANGE}_API_SECRET` (and `{EXCHANGE}_API_PASSPHRASE` for `okx`/`kucoin`) secrets exist for one of `binance`, `bybit`, `okx`, `kucoin`, `kraken`. Submitting `mode:"live"` additionally requires `liveTradingArmed=true` in the persisted risk profile. Order is placed via ccxt `createOrder` with `clientOrderId = intentId` for exchange-side idempotency, after a `loadMarkets()` preflight that snaps qty to amount precision and rejects below-minimum lots.
-- **PolicyGuard (server-enforced)**: every `/intent/submit` runs 11 checks — kill_switch, live_armed (only for `mode:"live"`), idempotency (intent_id dedupe 5min window), confidence_floor (split core vs external), leverage_ceiling, position_size_cap, gross_exposure, open_positions_cap, volatility_circuit (max ATR%), cooldown (per-symbol seconds), daily_loss_limit, max_drawdown, intent_ttl. Any failed check → `order_rejected` ledger entry, no exchange call. Position sizing is quarter-Kelly (`min(0.25 × confidence_edge, max_position_usd)`) scaled down further when ATR% is high.
-- **AI**: uses the Anthropic AI integration (env `AI_INTEGRATIONS_ANTHROPIC_BASE_URL`, `AI_INTEGRATIONS_ANTHROPIC_API_KEY`). Model `claude-sonnet-4-6`. No own key required.
-- **api-server build**: `ccxt` and `@anthropic-ai/sdk` are externalized in `artifacts/api-server/build.mjs` (ccxt has many optional drivers that should not be bundled).
-- **Persistence**: `artifacts/api-server/data/{risk-profile.json,ledger.jsonl,positions.json}` — survives restarts; safe to delete to factory-reset. Defaults: maxLeverage 3x, maxPositionSize $250, maxGrossExposure $1000, dailyLossLimit $100, maxDrawdown 15%, minConfidence core 70% / external 85%, cooldown 60s, maxAtrPct 4%, kill+arm both off.
+- **nexus-mobile** (`artifacts/nexus-mobile`) — Expo React Native mobile app (preview `/mobile/`). 5 tabs: Dashboard, Signals, Portfolio, Ledger, Settings.
+
+## Indicators Library (`lib/indicators.ts`)
+
+- EMA (series + point), SMA, RSI(14), MACD(12/26/9), ATR(14)
+- **Bollinger Bands** (period/mult, returns upper/middle/lower/width/pct)
+- **Stochastic** (K/D, configurable periods)
+- **VWAP** (volume-weighted average price)
+- **Williams %R** (14-period)
+- **ADX** (14-period, average directional index)
+- **BB Squeeze** (Bollinger inside Keltner Channel — TTM Squeeze style)
+- **Donchian Channel** (N-period high/low)
+- `factorize()` — returns all enhanced indicators in one struct for signal engine
+
+## Strategy System (`lib/strategies.ts`)
+
+8 builtin strategies, all evaluatable live or via backtest:
+1. **EMA Cross 12/26** — trend following (Freqtrade-compatible)
+2. **RSI Mean Reversion** — RSI < 30 buy / > 70 sell (Hummingbot-inspired)
+3. **BB Squeeze Breakout** — TTM Squeeze (John Carter style)
+4. **Donchian Breakout** — Turtle Traders 20-period
+5. **VWAP Bounce** — intraday mean reversion
+6. **Stochastic Cross** — K/D crossover in extremes
+7. **MACD Zero Cross** — histogram zero line cross
+8. **Nexus Multi-Factor** — EMA + RSI + MACD ensemble (QuantConnect-inspired)
+
+Custom strategies stored in `data/strategies.json`. Created via Vibe Agent (NLP).
+
+## Backtester (`lib/backtester.ts`)
+
+- Realistic simulation: 0.1% slippage + 0.1% fee per side
+- 60-candle warmup, up to 72-bar max hold
+- SL/TP checked on candle high/low (not just close)
+- Metrics: win rate, total PnL%, max drawdown, Sharpe (annualized √252), Sortino, profit factor, avg win/loss, max consecutive losses, expectancy
+- Returns equity curve array for chart rendering
+
+## Swarm Agent System
+
+4 agents run in parallel on any symbol:
+- **Mirofish** → BB Squeeze Breakout specialist
+- **Betafish** → RSI Mean Reversion specialist
+- **Onyx** → EMA Cross trend follower
+- **OpenClaw** → Donchian breakout / momentum
+
+Consensus: majority vote direction + averaged confidence.
+
+## Trading + AI Notes
+
+- **Public data**: CCXT KuCoin by default (Binance geo-blocked from Replit). Override: `PUBLIC_EXCHANGE` env var.
+- **Live trading**: disabled unless exchange API keys present + `liveTradingArmed=true` in risk profile.
+- **PolicyGuard**: 11 server-enforced checks on every `/intent/submit`.
+- **AI**: Anthropic integration (`AI_INTEGRATIONS_ANTHROPIC_BASE_URL/KEY`). Model: `claude-sonnet-4-6`.
+- **Persistence**: `artifacts/api-server/data/` — `risk-profile.json`, `ledger.jsonl`, `positions.json`, `strategies.json`.
+
+## Deployment (Docker / Hostinger K2)
+
+- `Dockerfile` — multi-stage build (node:24-slim, API server)
+- `docker-compose.yml` — services: api (8080), web (nginx 3000), proxy (80/443)
+- `docs/vps-requirements.md` — full Hostinger K2 setup guide with nginx SSL, .env template, freqtrade/hummingbot comparison table
+- Minimum VPS: 2 vCPU, 4GB RAM, 40GB NVMe (Hostinger KVM2 recommended: 2vCPU/8GB/100GB)

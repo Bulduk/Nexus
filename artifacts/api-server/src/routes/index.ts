@@ -9,6 +9,8 @@ import adminRouter from "./admin";
 import intentRouter from "./intent";
 import riskRouter from "./risk";
 import ledgerRouter from "./ledger";
+import strategyRouter from "./strategy";
+import newsRouter from "./news";
 
 const router: IRouter = Router();
 
@@ -22,5 +24,7 @@ router.use(adminRouter);
 router.use(intentRouter);
 router.use(riskRouter);
 router.use(ledgerRouter);
+router.use(strategyRouter);
+router.use(newsRouter);
 
 export default router;
