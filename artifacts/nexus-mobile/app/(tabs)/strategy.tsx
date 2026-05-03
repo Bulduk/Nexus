@@ -95,7 +95,10 @@ export default function StrategyScreen() {
 
   const { data: strategies, isLoading: strLoading, refetch } = useQuery<Strategy[]>({
     queryKey: ["strategies"],
-    queryFn: () => apiGet<Strategy[]>("/strategy"),
+    queryFn: async () => {
+      const res = await apiGet<Strategy[] | { strategies: Strategy[] }>("/strategy");
+      return Array.isArray(res) ? res : (res as { strategies: Strategy[] }).strategies ?? [];
+    },
     staleTime: 60_000,
   });
 
