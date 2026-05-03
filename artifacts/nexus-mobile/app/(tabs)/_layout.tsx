@@ -1,12 +1,14 @@
+import { useAuth } from "@clerk/expo";
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 import { Icon, Label, NativeTabs } from "expo-router/unstable-native-tabs";
 import { SymbolView } from "expo-symbols";
 import { Feather } from "@expo/vector-icons";
-import React from "react";
+import React, { useEffect } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useColors } from "@/hooks/useColors";
+import { setAuthTokenGetter } from "@/lib/api";
 
 function NativeTabLayout() {
   return (
@@ -149,6 +151,22 @@ function ClassicTabLayout() {
 }
 
 export default function TabLayout() {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+
+  // Wire the token getter SYNCHRONOUSLY before any child renders / API call.
+  // useEffect would fire after the first paint, causing a brief window where
+  // child screens fire requests with no Authorization header.
+  if (isSignedIn) {
+    setAuthTokenGetter(() => getToken());
+  }
+
+  useEffect(() => {
+    return () => setAuthTokenGetter(null);
+  }, []);
+
+  if (!isLoaded) return null;
+  if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
+
   if (isLiquidGlassAvailable()) {
     return <NativeTabLayout />;
   }

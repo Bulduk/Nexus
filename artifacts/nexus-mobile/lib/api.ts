@@ -3,18 +3,41 @@ const getDomain = (): string =>
 
 const getBase = (): string => `https://${getDomain()}/api`;
 
+// Auth token getter, wired in (tabs)/_layout from Clerk's useAuth().getToken
+type TokenGetter = () => Promise<string | null | undefined>;
+let tokenGetter: TokenGetter | null = null;
+export function setAuthTokenGetter(getter: TokenGetter | null): void {
+  tokenGetter = getter;
+}
+
+async function authHeaders(): Promise<Record<string, string>> {
+  if (!tokenGetter) return {};
+  try {
+    const t = await tokenGetter();
+    return t ? { Authorization: `Bearer ${t}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const url = `${getBase()}${path}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  const headers = { Accept: "application/json", ...(await authHeaders()) };
+  const res = await fetch(url, { headers });
   if (!res.ok) throw new Error(`HTTP ${res.status} — ${path}`);
   return res.json() as Promise<T>;
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   const url = `${getBase()}${path}`;
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    ...(await authHeaders()),
+  };
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers,
     body: JSON.stringify(body),
   });
   const data = await res.json();
@@ -187,4 +210,27 @@ export interface ModeChangeResult {
   mode: ExecutionMode;
   description: string;
   profile: RiskProfile;
+}
+
+export interface BillingProduct {
+  id: string;
+  name: string;
+  tier: string;
+  description: string | null;
+  features: string[];
+  prices: Array<{
+    id: string;
+    currency: string;
+    interval: "monthly" | "yearly";
+    unitAmount: number;
+  }>;
+}
+
+export interface BillingSubscription {
+  status: string;
+  planId: string;
+  currentPeriodEnd: number | null;
+  trialEndsAt: number | null;
+  cancelAtPeriodEnd: boolean;
+  stripeSubscriptionId: string | null;
 }
