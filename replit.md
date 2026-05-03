@@ -182,8 +182,12 @@ Tablolar (subscription_plans): seed edildi, Stripe price ID'leri F5'te eklenecek
 
 Aynı `/api` backend'ini paylaşıyorlar; ayrım sadece UI'da.
 
-- **F5: Ödeme Sistemi (Stripe + Kripto)** ⏭️ SIRADA
-  - **Stripe (Replit connector)**: 4 plan x 3 currency (USD/EUR/TRY) x 2 interval = 24 fiyat. Checkout + portal + webhook (`subscription.created/updated/deleted/invoice.paid`). User'ın `stripeCustomerId` + `stripeSubscriptionId` DB'ye yazılır.
+- **F5: Ödeme Sistemi (Stripe + Kripto)** ✅ STRIPE TAMAM, KRİPTO BEKLEMEDE
+  - **Stripe (Replit connector)** ✅: `stripe@20.0.0` + `stripe-replit-sync@1.0.0` workspace root'ta kurulu. `stripeClient.ts` Replit connector API'sinden credentials çeker. `initStripe()` startup'ta `runMigrations` + `findOrCreateManagedWebhook` + `syncBackfill` çağırır. Webhook `/api/stripe/webhook` JSON parser'dan ÖNCE register edildi (raw Buffer alır).
+  - **3 ürün × 6 fiyat = 18 price** Stripe'ta seed edildi (PRO $49/€45/₺1699, ELITE $149/€139/₺5199, ENTERPRISE $999/€929/₺34999) — `pnpm --filter @workspace/scripts run seed:stripe` (idempotent, metadata.tier ile eşleştirir).
+  - **Routes** (`routes/billing.ts`): `GET /api/billing/config` (publishableKey + cryptoEnabled flag), `GET /api/billing/plans` (DB), `GET /api/billing/products` (stripe.products+prices JOIN), `POST /api/billing/checkout` (customer otomatik oluştur, subscription metadata'ya userId), `POST /api/billing/portal`, `GET /api/billing/subscription`.
+  - **Web UI** (`BillingPanel.tsx`): Sidebar'a "Billing" tabı eklendi. USD/EUR/TRY × monthly/yearly seçici, locale'e göre default currency (TR→TRY, AB→EUR), 3 plan kartı + ELITE highlighted, "Stripe ile Öde" → checkout redirect, "Aboneliği Yönet" → portal, kripto butonu (cryptoEnabled flag ile koşullu, "yakında" disabled).
+  - esbuild externals: `stripe` + `stripe-replit-sync` external yapıldı (migrations klasörü dist'e bundle olmuyor).
   - **Kripto ödeme (NOWPayments)**: BTC/ETH/USDT (TRC20+ERC20)/USDC/BNB. Manuel API key (`NOWPAYMENTS_API_KEY` + `NOWPAYMENTS_IPN_SECRET`). `POST /api/billing/crypto/invoice` → invoice URL, IPN webhook → subscription aktivasyon. Crypto ödeme sabit süre satın alır (1 ay/3 ay/yıllık), Stripe gibi recurring değil — bitince hatırlatma maili.
   - Plan gating middleware: `requirePlan("PRO")` — trial bitti + ödeme yok → 402.
   - UI: Web → BillingPanel (mevcut/değiştir/iptal), Mobile → PaywallSheet.

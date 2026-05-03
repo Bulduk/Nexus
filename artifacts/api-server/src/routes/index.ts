@@ -3,6 +3,7 @@ import { requireAuth } from "../middlewares/requireAuth";
 import healthRouter from "./health";
 import meRouter from "./me";
 import vaultRouter from "./vault";
+import billingRouter from "./billing";
 import marketsRouter from "./markets";
 import chatRouter from "./chat";
 import agentsRouter from "./agents";
@@ -27,6 +28,7 @@ router.use(newsRouter);
 
 // ─── Authenticated routes (lazy user upsert + 7-day FREE trial) ──────────
 router.use(meRouter);
+router.use(billingRouter);
 router.use(requireAuth, vaultRouter);
 router.use(requireAuth, chatRouter);
 router.use(requireAuth, agentsRouter);

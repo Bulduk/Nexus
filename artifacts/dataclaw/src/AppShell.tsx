@@ -18,6 +18,7 @@ const AgentsPanel     = lazy(() => import("./components/AgentsPanel"));
 const PredictionPanel = lazy(() => import("./components/PredictionPanel"));
 const WatchlistPanel  = lazy(() => import("./components/WatchlistPanel"));
 const CouncilPanel    = lazy(() => import("./components/CouncilPanel"));
+const BillingPanel    = lazy(() => import("./components/BillingPanel"));
 
 function TabLoader() {
   return (
@@ -159,6 +160,7 @@ export default function AppShell() {
               {tab === "admin"      && <AdminPanel forceSection="nasa" />}
               {tab === "watchlist"  && <WatchlistPanel />}
               {tab === "council"    && <CouncilPanel />}
+              {tab === "billing"    && <BillingPanel />}
             </Suspense>
           </div>
         </main>
