@@ -129,4 +129,6 @@ overrides:
   rollup>@rollup/rollup-win32-ia32-msvc: '-'
   rollup>@rollup/rollup-win32-x64-gnu: '-'
   rollup>@rollup/rollup-win32-x64-msvc: '-'
+  uuid@3: ^9.0.0
+  uuid@7: ^9.0.0
   yaml@2: 2.8.3
