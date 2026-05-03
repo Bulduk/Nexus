@@ -112,6 +112,26 @@ export const councilVotesTable = pgTable("council_votes", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
+export const pendingSignalsTable = pgTable("pending_signals", {
+  id: serial("id").primaryKey(),
+  signalId: text("signal_id").notNull().unique(),
+  symbol: text("symbol").notNull(),
+  direction: text("direction").notNull(),
+  confidence: numeric("confidence", { precision: 5, scale: 2 }).notNull(),
+  reason: text("reason"),
+  price: numeric("price", { precision: 20, scale: 8 }).notNull(),
+  entry: numeric("entry", { precision: 20, scale: 8 }),
+  stopLoss: numeric("stop_loss", { precision: 20, scale: 8 }),
+  takeProfit: numeric("take_profit", { precision: 20, scale: 8 }),
+  rr: numeric("rr", { precision: 8, scale: 4 }),
+  suggestedLeverage: integer("suggested_leverage").default(1),
+  source: text("source").notNull().default("signal_engine"),
+  status: text("status").notNull().default("pending"),
+  trace: jsonb("trace"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
 export const signalsTable = pgTable("signals", {
   id: serial("id").primaryKey(),
   source: text("source").notNull(),

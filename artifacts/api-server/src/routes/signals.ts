@@ -2,9 +2,11 @@ import { Router, type IRouter } from "express";
 import { fetchOhlcv, fetchOrderbook } from "../lib/exchange";
 import { factorize } from "../lib/indicators";
 import { db } from "../lib/db";
-import { watchlistTable, signalsTable } from "@workspace/db";
+import { watchlistTable, signalsTable, pendingSignalsTable } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { loadRiskProfile } from "../lib/risk";
+import { randomUUID } from "node:crypto";
 
 const router: IRouter = Router();
 
@@ -175,7 +177,7 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
       timestamp: new Date().toISOString(),
     };
 
-    // Persist to DB async
+    // Persist to signals DB async
     db.insert(signalsTable)
       .values({
         source: signal.source,
@@ -193,6 +195,36 @@ async function buildSignalForSymbol(symbol: string): Promise<RealSignal | null> 
         trace: signal.trace as unknown as Record<string, unknown>,
       })
       .catch((err) => logger.warn({ err }, "signal DB persist failed"));
+
+    // SEMI mod: onay kuyruğuna ekle
+    try {
+      const profile = loadRiskProfile();
+      if (profile.executionMode === "semi") {
+        const signalId = `sig_${randomUUID().slice(0, 8)}`;
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 dakika
+        db.insert(pendingSignalsTable)
+          .values({
+            signalId,
+            symbol: signal.symbol,
+            direction: signal.direction,
+            confidence: signal.confidence.toString(),
+            reason: signal.reason ?? "",
+            price: signal.price.toString(),
+            entry: signal.entry.toString(),
+            stopLoss: signal.stop_loss.toString(),
+            takeProfit: signal.take_profit.toString(),
+            rr: signal.rr.toString(),
+            suggestedLeverage: signal.suggested_leverage,
+            source: signal.source,
+            status: "pending",
+            trace: signal.trace as unknown as Record<string, unknown>,
+            expiresAt,
+          })
+          .catch((err) => logger.warn({ err }, "pending signal insert failed"));
+      }
+    } catch {
+      // best-effort
+    }
 
     return signal;
   } catch (err) {
@@ -247,6 +279,62 @@ router.get("/signals/history", async (req, res) => {
     res.json({ signals: rows, total: rows.length });
   } catch (err) {
     logger.error({ err }, "signals history fetch failed");
+    res.status(500).json({ error: "db_error" });
+  }
+});
+
+// GET /api/signals/pending — SEMI mod onay kuyruğu
+router.get("/signals/pending", async (_req, res) => {
+  try {
+    const rows = await db
+      .select()
+      .from(pendingSignalsTable)
+      .where(eq(pendingSignalsTable.status, "pending"))
+      .orderBy(desc(pendingSignalsTable.createdAt))
+      .limit(50);
+    // Expire eski sinyaller
+    const now = new Date();
+    const expired = rows.filter((r) => r.expiresAt && new Date(r.expiresAt) < now);
+    if (expired.length > 0) {
+      await db
+        .update(pendingSignalsTable)
+        .set({ status: "expired" })
+        .where(eq(pendingSignalsTable.status, "pending"));
+    }
+    const active = rows.filter((r) => !r.expiresAt || new Date(r.expiresAt) >= now);
+    res.json({ pending: active, total: active.length });
+  } catch (err) {
+    logger.error({ err }, "pending signals fetch failed");
+    res.status(500).json({ error: "db_error" });
+  }
+});
+
+// PATCH /api/signals/pending/:signalId — approve or reject
+router.patch("/signals/pending/:signalId", async (req, res) => {
+  const { signalId } = req.params;
+  const action = req.body?.action as "approve" | "reject" | undefined;
+
+  if (!signalId || !action || !["approve", "reject"].includes(action)) {
+    res.status(400).json({ error: "signal_id and action (approve|reject) required" });
+    return;
+  }
+
+  try {
+    const updated = await db
+      .update(pendingSignalsTable)
+      .set({ status: action === "approve" ? "approved" : "rejected" })
+      .where(eq(pendingSignalsTable.signalId, signalId))
+      .returning();
+
+    if (updated.length === 0) {
+      res.status(404).json({ error: "not_found", signalId });
+      return;
+    }
+
+    req.log.info({ signalId, action }, "pending signal actioned");
+    res.json({ ok: true, signal: updated[0], action });
+  } catch (err) {
+    logger.error({ err }, "pending signal action failed");
     res.status(500).json({ error: "db_error" });
   }
 });

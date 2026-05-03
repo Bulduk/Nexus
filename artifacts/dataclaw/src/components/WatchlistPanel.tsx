@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Trash2, RefreshCw, CheckCircle, XCircle, Eye, EyeOff } from "lucide-react";
+import { Plus, Trash2, RefreshCw, CheckCircle, XCircle, Eye, EyeOff, TrendingUp, TrendingDown } from "lucide-react";
 import { apiGet, apiPost } from "../lib/api";
 import { clsx } from "clsx";
 
@@ -15,6 +15,14 @@ interface WatchlistSymbol {
   createdAt: string;
 }
 
+interface PriceData {
+  price: number;
+  change: number;
+  volume: string;
+  high: number;
+  low: number;
+}
+
 interface AddResult {
   ok: boolean;
   symbol?: WatchlistSymbol;
@@ -25,13 +33,15 @@ interface AddResult {
 
 export default function WatchlistPanel() {
   const [symbols, setSymbols] = useState<WatchlistSymbol[]>([]);
+  const [prices, setPrices] = useState<Record<string, PriceData>>({});
   const [loading, setLoading] = useState(true);
+  const [pricesLoading, setPricesLoading] = useState(false);
   const [input, setInput] = useState("");
   const [adding, setAdding] = useState(false);
   const [lastResult, setLastResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const loadSymbols = useCallback(async () => {
     setLoading(true);
     try {
       const data = await apiGet<{ symbols: WatchlistSymbol[] }>("/watchlist");
@@ -43,7 +53,28 @@ export default function WatchlistPanel() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  const loadPrices = useCallback(async () => {
+    setPricesLoading(true);
+    try {
+      const data = await apiGet<{ prices: Record<string, PriceData> }>("/watchlist/prices");
+      setPrices(data.prices ?? {});
+    } catch {
+      // ignore
+    } finally {
+      setPricesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSymbols();
+    void loadPrices();
+  }, [loadSymbols, loadPrices]);
+
+  // Fiyatları 30 saniyede bir yenile
+  useEffect(() => {
+    const i = setInterval(loadPrices, 30_000);
+    return () => clearInterval(i);
+  }, [loadPrices]);
 
   const handleAdd = async () => {
     const sym = input.trim();
@@ -55,7 +86,8 @@ export default function WatchlistPanel() {
       setLastResult({ ok: res.ok, message: res.message ?? (res.error ?? "Eklendi") });
       if (res.ok) {
         setInput("");
-        await load();
+        await loadSymbols();
+        setTimeout(() => void loadPrices(), 1500);
       }
     } catch (err) {
       setLastResult({ ok: false, message: String(err) });
@@ -69,6 +101,11 @@ export default function WatchlistPanel() {
     try {
       await fetch(`/api/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" });
       setSymbols((prev) => prev.filter((s) => s.symbol !== symbol));
+      setPrices((prev) => {
+        const next = { ...prev };
+        delete next[symbol];
+        return next;
+      });
     } catch {
       // ignore
     } finally {
@@ -91,30 +128,31 @@ export default function WatchlistPanel() {
     }
   };
 
+  const enabledCount = symbols.filter((s) => s.enabled).length;
+
   return (
     <div className="flex-1 flex flex-col h-full" style={{ background: "var(--color-bg)" }}>
+      {/* Header */}
       <div
         className="p-4 md:p-6 border-b shrink-0"
         style={{ borderColor: "var(--color-border)", background: "var(--color-sidebar)" }}
       >
         <div className="flex items-center justify-between mb-1">
-          <h2
-            className="text-base md:text-lg font-bold font-['Syne']"
-            style={{ color: "var(--color-text)" }}
-          >
+          <h2 className="text-base md:text-lg font-bold font-['Syne']" style={{ color: "var(--color-text)" }}>
             Watchlist
           </h2>
           <button
-            onClick={load}
-            disabled={loading}
+            onClick={() => { void loadSymbols(); void loadPrices(); }}
+            disabled={loading || pricesLoading}
             className="p-1.5 rounded-lg transition-colors"
             style={{ color: "var(--color-muted)" }}
+            title="Yenile"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={(loading || pricesLoading) ? "animate-spin" : ""} />
           </button>
         </div>
         <p className="text-[10px] font-mono" style={{ color: "var(--color-muted)" }}>
-          Takip listesi — dinamik coin ekle, sistem otomatik tarar
+          {symbols.length} sembol · {enabledCount} aktif · 30s fiyat güncellemesi
         </p>
       </div>
 
@@ -152,11 +190,7 @@ export default function WatchlistPanel() {
                 opacity: adding || !input.trim() ? 0.5 : 1,
               }}
             >
-              {adding ? (
-                <RefreshCw size={12} className="animate-spin" />
-              ) : (
-                <Plus size={12} />
-              )}
+              {adding ? <RefreshCw size={12} className="animate-spin" /> : <Plus size={12} />}
               Ekle
             </button>
           </div>
@@ -170,25 +204,24 @@ export default function WatchlistPanel() {
             </div>
           )}
           <p className="text-[9px] font-mono mt-2" style={{ color: "var(--color-muted)" }}>
-            Örnekler: PEPE · AVAX · BNB/USDT · ETHBTC · ARB
+            Örnekler: PEPE · AVAX · BNB/USDT · ARB · OP
           </p>
         </div>
 
-        {/* Symbols list */}
+        {/* Symbols with prices */}
         <div
           className="rounded-xl border overflow-hidden"
           style={{ borderColor: "var(--color-border)" }}
         >
+          {/* Table header */}
           <div
-            className="px-4 py-2 border-b flex items-center justify-between"
+            className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-2 px-4 py-2 border-b"
             style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
           >
-            <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "var(--color-muted)" }}>
-              {symbols.length} Sembol
-            </span>
-            <span className="text-[10px] font-mono" style={{ color: "var(--color-muted)" }}>
-              {symbols.filter((s) => s.enabled).length} aktif
-            </span>
+            <span className="text-[9px] font-mono uppercase tracking-wider col-span-2" style={{ color: "var(--color-muted)" }}>Sembol</span>
+            <span className="text-[9px] font-mono uppercase tracking-wider text-right" style={{ color: "var(--color-muted)" }}>Fiyat</span>
+            <span className="text-[9px] font-mono uppercase tracking-wider text-right w-14" style={{ color: "var(--color-muted)" }}>24s %</span>
+            <span className="text-[9px] font-mono uppercase tracking-wider text-right" style={{ color: "var(--color-muted)" }}>İşlem</span>
           </div>
 
           {loading ? (
@@ -197,61 +230,141 @@ export default function WatchlistPanel() {
             </div>
           ) : symbols.length === 0 ? (
             <div className="p-8 text-center text-xs font-mono" style={{ color: "var(--color-muted)" }}>
-              Henüz sembol yok
+              Henüz sembol yok — yukarıdan ekle
             </div>
           ) : (
             <div className="divide-y" style={{ borderColor: "var(--color-border)" }}>
-              {symbols.map((sym) => (
-                <div
-                  key={sym.id}
-                  className={clsx(
-                    "flex items-center gap-3 px-4 py-3 transition-colors",
-                    !sym.enabled && "opacity-40",
-                  )}
-                  style={{ background: "var(--color-bg)" }}
-                >
+              {symbols.map((sym) => {
+                const p = prices[sym.symbol];
+                const isUp = (p?.change ?? 0) >= 0;
+                return (
                   <div
-                    className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[10px]"
-                    style={{ background: "var(--color-accent-bg)", color: "var(--color-accent)" }}
+                    key={sym.id}
+                    className={clsx("grid grid-cols-[auto_1fr_auto_auto_auto] gap-2 px-4 py-3 items-center transition-colors", !sym.enabled && "opacity-40")}
+                    style={{ background: "var(--color-bg)" }}
                   >
-                    {sym.base.slice(0, 2)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-bold font-mono" style={{ color: "var(--color-text)" }}>
-                      {sym.symbol}
-                    </div>
-                    <div className="text-[9px] font-mono" style={{ color: "var(--color-muted)" }}>
-                      {sym.exchange} · {sym.addedBy}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleToggle(sym.symbol, sym.enabled)}
-                      className="p-1.5 rounded-lg transition-colors"
-                      style={{ color: sym.enabled ? "var(--color-accent)" : "var(--color-muted)" }}
-                      title={sym.enabled ? "Devre dışı bırak" : "Etkinleştir"}
+                    {/* Icon */}
+                    <div
+                      className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[10px] shrink-0"
+                      style={{ background: "var(--color-accent-bg)", color: "var(--color-accent)" }}
                     >
-                      {sym.enabled ? <Eye size={12} /> : <EyeOff size={12} />}
-                    </button>
-                    <button
-                      onClick={() => handleDelete(sym.symbol)}
-                      disabled={deleting === sym.symbol}
-                      className="p-1.5 rounded-lg transition-colors"
-                      style={{ color: "#FF4D6D", opacity: deleting === sym.symbol ? 0.5 : 1 }}
-                      title="Sil"
-                    >
-                      {deleting === sym.symbol ? (
-                        <RefreshCw size={12} className="animate-spin" />
+                      {sym.base.slice(0, 2)}
+                    </div>
+
+                    {/* Symbol + exchange */}
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold font-mono truncate" style={{ color: "var(--color-text)" }}>
+                        {sym.symbol}
+                      </div>
+                      <div className="text-[9px] font-mono" style={{ color: "var(--color-muted)" }}>
+                        {sym.exchange}
+                      </div>
+                    </div>
+
+                    {/* Price */}
+                    <div className="text-right">
+                      {p ? (
+                        <div className="text-xs font-bold font-mono" style={{ color: "var(--color-text)" }}>
+                          {p.price < 0.01
+                            ? p.price.toFixed(8)
+                            : p.price < 1
+                              ? p.price.toFixed(5)
+                              : p.price < 100
+                                ? p.price.toFixed(3)
+                                : p.price.toFixed(2)}
+                        </div>
                       ) : (
-                        <Trash2 size={12} />
+                        <div className="text-xs font-mono" style={{ color: "var(--color-muted)" }}>
+                          {pricesLoading ? "…" : "—"}
+                        </div>
                       )}
-                    </button>
+                    </div>
+
+                    {/* 24h Change */}
+                    <div className="text-right w-14">
+                      {p ? (
+                        <div
+                          className="flex items-center justify-end gap-0.5 text-xs font-bold font-mono"
+                          style={{ color: isUp ? "#00C9A7" : "#FF4D6D" }}
+                        >
+                          {isUp ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
+                          {isUp ? "+" : ""}
+                          {p.change.toFixed(2)}%
+                        </div>
+                      ) : (
+                        <span className="text-xs font-mono" style={{ color: "var(--color-muted)" }}>—</span>
+                      )}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => handleToggle(sym.symbol, sym.enabled)}
+                        className="p-1.5 rounded-lg transition-colors"
+                        style={{ color: sym.enabled ? "var(--color-accent)" : "var(--color-muted)" }}
+                        title={sym.enabled ? "Deaktif et" : "Aktif et"}
+                      >
+                        {sym.enabled ? <Eye size={12} /> : <EyeOff size={12} />}
+                      </button>
+                      <button
+                        onClick={() => handleDelete(sym.symbol)}
+                        disabled={deleting === sym.symbol}
+                        className="p-1.5 rounded-lg transition-colors"
+                        style={{ color: "#FF4D6D", opacity: deleting === sym.symbol ? 0.5 : 1 }}
+                        title="Sil"
+                      >
+                        {deleting === sym.symbol
+                          ? <RefreshCw size={12} className="animate-spin" />
+                          : <Trash2 size={12} />}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
+
+        {/* Summary stats */}
+        {symbols.length > 0 && Object.keys(prices).length > 0 && (
+          <div
+            className="rounded-xl p-4 border grid grid-cols-3 gap-3"
+            style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
+          >
+            {[
+              {
+                label: "Yükselen",
+                value: Object.values(prices).filter((p) => p.change >= 0).length,
+                color: "#00C9A7",
+              },
+              {
+                label: "Düşen",
+                value: Object.values(prices).filter((p) => p.change < 0).length,
+                color: "#FF4D6D",
+              },
+              {
+                label: "Ort. Değişim",
+                value:
+                  Object.values(prices).length > 0
+                    ? (
+                        Object.values(prices).reduce((s, p) => s + p.change, 0) /
+                        Object.values(prices).length
+                      ).toFixed(2) + "%"
+                    : "—",
+                color: "var(--color-text)",
+              },
+            ].map((stat) => (
+              <div key={stat.label} className="text-center">
+                <div className="text-base font-bold font-mono" style={{ color: stat.color }}>
+                  {stat.value}
+                </div>
+                <div className="text-[9px] font-mono mt-0.5" style={{ color: "var(--color-muted)" }}>
+                  {stat.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Info */}
         <div
@@ -263,10 +376,10 @@ export default function WatchlistPanel() {
           }}
         >
           <p className="font-bold mb-1" style={{ color: "var(--color-text)" }}>Nasıl çalışır?</p>
-          <p>Watchlist'e eklediğiniz her sembol signal engine'e otomatik dahil edilir.</p>
-          <p className="mt-1">• Sadece sembol adı yeterli: "PEPE" → "PEPE/USDT" otomatik normalize edilir</p>
-          <p>• Binance'da doğrulanır — hatalı semboller uyarıyla eklenir</p>
-          <p>• Deaktif (göz ikonu) sinyal üretimini durdurur ama listede kalır</p>
+          <p>Eklediğin her sembol signal engine'e (SSE akışına) otomatik dahil edilir.</p>
+          <p className="mt-1">• "PEPE" → "PEPE/USDT" otomatik normalize · Binance'da doğrulama</p>
+          <p>• Fiyatlar KuCoin'den 30 saniyede bir güncellenir</p>
+          <p>• Deaktif (göz ikonu) sinyal üretimini durdurur, listede kalır</p>
         </div>
       </div>
     </div>

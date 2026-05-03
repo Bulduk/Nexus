@@ -2,15 +2,62 @@ import { Router, type IRouter } from "express";
 import { runCouncil } from "../lib/council";
 import { db } from "../lib/db";
 import { councilVotesTable } from "@workspace/db";
-import { eq, desc } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { fetchOhlcv, fetchOrderbook } from "../lib/exchange";
+import { factorize } from "../lib/indicators";
 
 const router: IRouter = Router();
 
 /**
+ * Gerçek piyasa verisi çekip context'i zenginleştir
+ * Council ajanlarına indikatör + orderbook verileri verir
+ */
+async function enrichContext(
+  symbol: string,
+  userContext: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  try {
+    const [candles, ob] = await Promise.all([
+      fetchOhlcv(symbol, "15m", 60),
+      fetchOrderbook(symbol, 20),
+    ]);
+    const f = candles.length >= 30 ? factorize(candles) : null;
+    const last = candles[candles.length - 1];
+
+    return {
+      ...userContext,
+      price: last?.close ?? userContext["price"] ?? 0,
+      open: last?.open,
+      high: last?.high,
+      low: last?.low,
+      volume: last?.volume,
+      rsi14: f?.rsi14 ?? null,
+      macd_hist: f?.macdHist ?? null,
+      ema20: f?.ema20 ?? null,
+      ema50: f?.ema50 ?? null,
+      atr14_pct: f?.atrPct ?? null,
+      trend_bias: f?.trendBias ?? "NEUTRAL",
+      momentum_bias: f?.momentumBias ?? "NEUTRAL",
+      vol_regime: f?.volRegime ?? "NORMAL",
+      bb_pct: f?.bbPct ?? null,
+      orderbook_imbalance_pct: ob.imbalance,
+      spread_pct: ob.spreadPct,
+      bid_wall: ob.bidWall,
+      ask_wall: ob.askWall,
+      data_source: "live_kucoin_15m",
+      fetched_at: new Date().toISOString(),
+    };
+  } catch (err) {
+    logger.warn({ err, symbol }, "council context enrichment failed — using user context");
+    return { ...userContext, data_source: "user_provided" };
+  }
+}
+
+/**
  * POST /api/council/vote
  * Body: { symbol, direction, context? }
- * 4 ajan paralel olarak oy kullanır → konsensüs karar döner
+ * Otomatik piyasa verisi çeker → 4 ajan paralel oy kullanır → konsensüs karar döner
  */
 router.post("/council/vote", async (req, res) => {
   const { symbol, direction, context = {} } = req.body ?? {};
@@ -30,13 +77,20 @@ router.post("/council/vote", async (req, res) => {
     return;
   }
 
+  const sym = String(symbol).toUpperCase();
+
   try {
-    req.log.info({ symbol, direction: dir }, "council vote started");
-    const decision = await runCouncil(
-      String(symbol).toUpperCase(),
-      dir as "LONG" | "SHORT",
-      context as Record<string, unknown>,
+    req.log.info({ symbol: sym, direction: dir }, "council vote started — enriching context");
+
+    // Otomatik piyasa verisi çek
+    const enrichedContext = await enrichContext(sym, context as Record<string, unknown>);
+
+    req.log.info(
+      { symbol: sym, price: enrichedContext["price"], rsi14: enrichedContext["rsi14"], trend: enrichedContext["trend_bias"] },
+      "council context enriched",
     );
+
+    const decision = await runCouncil(sym, dir as "LONG" | "SHORT", enrichedContext);
     res.json(decision);
   } catch (err) {
     logger.error({ err }, "council vote failed");

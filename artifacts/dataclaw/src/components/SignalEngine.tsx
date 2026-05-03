@@ -72,7 +72,7 @@ interface SseSignal {
 }
 
 const TIMEFRAMES = ["5m", "15m", "1h", "4h"];
-const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
+const FALLBACK_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 
 const GRADE_COLOR: Record<string, string> = {
   A: "bg-[#00FFB2]/20 text-[#00FFB2] border-[#00FFB2]/30",
@@ -90,6 +90,16 @@ export default function SignalEngine() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [watchlistSymbols, setWatchlistSymbols] = useState<string[]>(FALLBACK_SYMBOLS);
+
+  // Watchlist'ten sembol listesini çek
+  useEffect(() => {
+    apiGet<{ symbols: string[] }>("/watchlist/symbols")
+      .then((d) => {
+        if (d.symbols && d.symbols.length > 0) setWatchlistSymbols(d.symbols);
+      })
+      .catch(() => {});
+  }, []);
 
   // OHLCV polling
   useEffect(() => {
@@ -186,7 +196,7 @@ export default function SignalEngine() {
             onChange={(e) => setSymbol(e.target.value)}
             className="bg-black/40 border border-white/10 rounded px-2.5 md:px-3 py-1.5 text-[11px] md:text-xs font-mono text-white shrink-0"
           >
-            {SYMBOLS.map((s) => (
+            {watchlistSymbols.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>

@@ -56,6 +56,8 @@ interface HistorySession {
   createdAt: string;
 }
 
+const FALLBACK_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
+
 export default function CouncilPanel() {
   const [symbol, setSymbol] = useState("BTC/USDT");
   const [direction, setDirection] = useState<"LONG" | "SHORT">("LONG");
@@ -65,12 +67,19 @@ export default function CouncilPanel() {
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistorySession[]>([]);
   const [histTab, setHistTab] = useState<"vote" | "history">("vote");
+  const [watchlistSymbols, setWatchlistSymbols] = useState<string[]>(FALLBACK_SYMBOLS);
 
   useEffect(() => {
     apiGet<{ sessions: HistorySession[] }>("/council/history?limit=10")
       .then((d) => setHistory(d.sessions ?? []))
       .catch(() => {});
   }, [decision]);
+
+  useEffect(() => {
+    apiGet<{ symbols: string[] }>("/watchlist/symbols")
+      .then((d) => { if (d.symbols?.length > 0) setWatchlistSymbols(d.symbols); })
+      .catch(() => {});
+  }, []);
 
   const runVote = async () => {
     if (running) return;
@@ -181,10 +190,9 @@ export default function CouncilPanel() {
             Oylama Başlat
           </p>
           <div className="flex flex-col gap-2 md:flex-row">
-            <input
+            <select
               value={symbol}
-              onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-              placeholder="BTC/USDT"
+              onChange={(e) => setSymbol(e.target.value)}
               disabled={running}
               className="flex-1 rounded-lg px-3 py-2 text-sm font-mono outline-none border transition-colors"
               style={{
@@ -192,7 +200,11 @@ export default function CouncilPanel() {
                 borderColor: "var(--color-border)",
                 color: "var(--color-text)",
               }}
-            />
+            >
+              {watchlistSymbols.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
             <div className="flex gap-2">
               <button
                 onClick={() => setDirection("LONG")}

@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import { db } from "../lib/db";
 import { watchlistTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { fetchMarketInfo } from "../lib/exchange";
+import { fetchMarketInfo, fetchTickers } from "../lib/exchange";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -18,6 +18,39 @@ router.get("/watchlist", async (_req, res) => {
   } catch (err) {
     logger.error({ err }, "watchlist fetch failed");
     res.status(500).json({ error: "db_error" });
+  }
+});
+
+// GET /api/watchlist/prices — tüm aktif coinlerin canlı fiyatları
+router.get("/watchlist/prices", async (_req, res) => {
+  try {
+    const rows = await db
+      .select({ symbol: watchlistTable.symbol })
+      .from(watchlistTable)
+      .where(eq(watchlistTable.enabled, true))
+      .orderBy(watchlistTable.createdAt);
+
+    const symbols = rows.map((r) => r.symbol);
+    if (symbols.length === 0) {
+      res.json({ prices: {} });
+      return;
+    }
+
+    const tickers = await fetchTickers(symbols);
+    const prices: Record<string, { price: number; change: number; volume: string; high: number; low: number }> = {};
+    for (const t of tickers) {
+      prices[t.symbol] = {
+        price: t.price,
+        change: t.change,
+        volume: t.volQuote,
+        high: t.high,
+        low: t.low,
+      };
+    }
+    res.json({ prices, symbols });
+  } catch (err) {
+    logger.error({ err }, "watchlist prices fetch failed");
+    res.status(500).json({ error: "prices_fetch_failed", detail: String(err) });
   }
 });
 
