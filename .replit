@@ -34,3 +34,9 @@ externalPort = 3001
 [[ports]]
 localPort = 20395
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+BINANCE_API_KEY = "TrKwLjONX5h1OvcsKxweJ9K4rNRQ5WcTEMqiltvcCSR1Loe1sLHbWVK6IFfRO1RH"
+BINANCE_API_SECRET = "o8rzmGAEpKXIe3W4kRRkV8drf096dgyNnOOdmLbbIt3kh8I8n0e4MiaP6h8BBlDN"
