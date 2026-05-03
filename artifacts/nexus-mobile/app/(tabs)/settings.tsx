@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -12,7 +13,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
-import { apiGet, apiPost, type RiskStatus, type RiskProfile } from "@/lib/api";
+import {
+  apiGet,
+  apiPost,
+  type RiskStatus,
+  type RiskProfile,
+  type ExecutionMode,
+  type ModeChangeResult,
+} from "@/lib/api";
 import AgentChatSheet from "@/components/AgentChatSheet";
 
 interface FieldDef {
@@ -37,6 +45,50 @@ const FIELDS: FieldDef[] = [
   { key: "maxAtrPct", label: "Max ATR%", unit: "%", min: 0.5, max: 20, step: 0.1 },
 ];
 
+interface ExecModeDef {
+  id: ExecutionMode;
+  label: string;
+  shortLabel: string;
+  desc: string;
+  color: string;
+  icon: string;
+}
+
+const EXEC_MODES: ExecModeDef[] = [
+  {
+    id: "paper",
+    label: "Paper",
+    shortLabel: "PAPER",
+    desc: "Gerçek emir yok — tam simülasyon",
+    color: "#A78BFA",
+    icon: "file",
+  },
+  {
+    id: "semi",
+    label: "Semi Auto",
+    shortLabel: "SEMI",
+    desc: "AI sinyal üretir, sen onaylarsın",
+    color: "#38BDF8",
+    icon: "user-check",
+  },
+  {
+    id: "auto_confirm",
+    label: "Auto Confirm",
+    shortLabel: "AUTO",
+    desc: "Düşük risk otomatik, yüksek risk onay",
+    color: "#F59E0B",
+    icon: "zap",
+  },
+  {
+    id: "full_auto",
+    label: "Full Auto",
+    shortLabel: "FULL AUTO",
+    desc: "Tüm emirler AI tarafından tam otomatik",
+    color: "#FF4D6D",
+    icon: "activity",
+  },
+];
+
 function StepRow({ field, value, onChange }: { field: FieldDef; value: number; onChange: (v: number) => void }) {
   const colors = useColors();
   const formatted = Number.isInteger(field.step) ? value.toString() : value.toFixed(1);
@@ -48,16 +100,16 @@ function StepRow({ field, value, onChange }: { field: FieldDef; value: number; o
   };
 
   return (
-    <View style={[styles.stepRow, { borderBottomColor: colors.border }]}>
-      <Text style={[styles.stepLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>{field.label}</Text>
-      <View style={styles.stepper}>
-        <Pressable onPress={() => step(-1)} style={({ pressed }) => [styles.stepBtn, { backgroundColor: colors.secondary, opacity: pressed ? 0.6 : 1 }]}>
+    <View style={[ss.stepRow, { borderBottomColor: colors.border }]}>
+      <Text style={[ss.stepLabel, { color: colors.mutedForeground }]}>{field.label}</Text>
+      <View style={ss.stepper}>
+        <Pressable onPress={() => step(-1)} style={({ pressed }) => [ss.stepBtn, { backgroundColor: colors.secondary, opacity: pressed ? 0.6 : 1 }]}>
           <Feather name="minus" size={14} color={colors.foreground} />
         </Pressable>
-        <Text style={[styles.stepVal, { color: "#00FFB2", fontFamily: "Inter_700Bold", minWidth: 70, textAlign: "center" }]}>
+        <Text style={[ss.stepVal, { color: "#00FFB2", minWidth: 70, textAlign: "center" }]}>
           {formatted}{field.unit}
         </Text>
-        <Pressable onPress={() => step(1)} style={({ pressed }) => [styles.stepBtn, { backgroundColor: colors.secondary, opacity: pressed ? 0.6 : 1 }]}>
+        <Pressable onPress={() => step(1)} style={({ pressed }) => [ss.stepBtn, { backgroundColor: colors.secondary, opacity: pressed ? 0.6 : 1 }]}>
           <Feather name="plus" size={14} color={colors.foreground} />
         </Pressable>
       </View>
@@ -77,10 +129,11 @@ export default function SettingsScreen() {
   const { data: riskStatus } = useQuery<RiskStatus>({
     queryKey: ["risk-status"],
     queryFn: () => apiGet<RiskStatus>("/risk/status"),
-    refetchInterval: 15000,
+    refetchInterval: 10000,
   });
 
   const profile = riskStatus?.profile;
+  const currentExecMode: ExecutionMode = riskStatus?.execution_mode ?? "paper";
 
   useEffect(() => {
     if (profile && Object.keys(local).length === 0) {
@@ -96,128 +149,256 @@ export default function SettingsScreen() {
       setSavedAt(Date.now());
       setLocal({});
       qc.invalidateQueries({ queryKey: ["risk-status"] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+  });
+
+  const modeMutation = useMutation({
+    mutationFn: (mode: ExecutionMode) =>
+      apiPost<ModeChangeResult>("/risk/mode", { mode }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["risk-status"] });
+      Haptics.notificationAsync(
+        res.mode === "full_auto"
+          ? Haptics.NotificationFeedbackType.Warning
+          : Haptics.NotificationFeedbackType.Success
+      );
+    },
+    onError: () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     },
   });
 
   const isDirty = Object.keys(local).length > 0;
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-    <ScrollView
-      contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
-      showsVerticalScrollIndicator={false}
-    >
-      <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>Settings</Text>
+    <View style={[ss.root, { backgroundColor: colors.background }]}>
+      <ScrollView
+        contentContainerStyle={[ss.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={[ss.title, { color: colors.foreground }]}>Settings</Text>
 
-      <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={[styles.sectionHeader, { borderBottomColor: colors.border }]}>
-          <Feather name="shield" size={14} color="#00FFB2" />
-          <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>Risk Limitleri</Text>
-          {savedAt && !isDirty && (
-            <Text style={[styles.savedText, { color: "#00FFB2", fontFamily: "Inter_500Medium" }]}>✓ kaydedildi</Text>
+        {/* ── EXECUTION MODE ─────────────────────────────────────── */}
+        <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[ss.sectionHeader, { borderBottomColor: colors.border }]}>
+            <Feather name="zap" size={14} color="#F59E0B" />
+            <Text style={[ss.sectionTitle, { color: colors.foreground }]}>Execution Mode</Text>
+            {modeMutation.isPending && <ActivityIndicator size="small" color="#F59E0B" />}
+          </View>
+          <Text style={[ss.desc, { color: colors.mutedForeground }]}>
+            Sistemin emir gönderme yetkisi. Paper'dan Full Auto'ya artıkça otomasyon artar.
+          </Text>
+
+          <View style={ss.modeGrid}>
+            {EXEC_MODES.map((m) => {
+              const active = currentExecMode === m.id;
+              const pending = modeMutation.isPending && modeMutation.variables === m.id;
+              return (
+                <Pressable
+                  key={m.id}
+                  onPress={() => {
+                    if (active || modeMutation.isPending) return;
+                    Haptics.impactAsync(
+                      m.id === "full_auto"
+                        ? Haptics.ImpactFeedbackStyle.Heavy
+                        : Haptics.ImpactFeedbackStyle.Medium
+                    );
+                    modeMutation.mutate(m.id);
+                  }}
+                  style={[
+                    ss.modeBtn,
+                    {
+                      borderColor: active ? `${m.color}88` : colors.border,
+                      backgroundColor: active ? `${m.color}14` : colors.background,
+                      opacity: modeMutation.isPending && !pending ? 0.5 : 1,
+                    },
+                  ]}
+                >
+                  {pending ? (
+                    <ActivityIndicator size="small" color={m.color} />
+                  ) : (
+                    <Feather
+                      name={m.icon as any}
+                      size={16}
+                      color={active ? m.color : colors.mutedForeground}
+                    />
+                  )}
+                  <Text
+                    style={[
+                      ss.modeBtnLabel,
+                      {
+                        color: active ? m.color : colors.foreground,
+                        fontFamily: active ? "Inter_700Bold" : "Inter_500Medium",
+                      },
+                    ]}
+                  >
+                    {m.shortLabel}
+                  </Text>
+                  {active && (
+                    <View style={[ss.activeDot, { backgroundColor: m.color }]} />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={[ss.modeDesc, { borderTopColor: colors.border }]}>
+            {(() => {
+              const m = EXEC_MODES.find((x) => x.id === currentExecMode);
+              return m ? (
+                <>
+                  <Feather name={m.icon as any} size={12} color={m.color} />
+                  <Text style={[ss.modeDescTxt, { color: m.color }]}>
+                    <Text style={{ fontFamily: "Inter_700Bold" }}>{m.label}: </Text>
+                    {m.desc}
+                  </Text>
+                </>
+              ) : null;
+            })()}
+          </View>
+
+          {modeMutation.isError && (
+            <View style={[ss.modeError, { borderColor: "#FF4D6D44", backgroundColor: "#FF4D6D0A" }]}>
+              <Feather name="alert-triangle" size={12} color="#FF4D6D" />
+              <Text style={[ss.modeErrorTxt, { color: "#FF4D6D" }]}>
+                {(modeMutation.error as Error)?.message ?? "Mod değiştirilemedi"}
+              </Text>
+            </View>
           )}
         </View>
-        <Text style={[styles.desc, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-          Bu limitler sunucu tarafında zorunlu kılınır. AI ajan bu sınırları aşamaz.
-        </Text>
 
-        {FIELDS.map((f) => (
-          <StepRow
-            key={String(f.key)}
-            field={f}
-            value={Number(merged[f.key] ?? f.min)}
-            onChange={(v) => setLocal((l) => ({ ...l, [f.key]: v }))}
-          />
-        ))}
+        {/* ── RISK LIMİTLERİ ────────────────────────────────────── */}
+        <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[ss.sectionHeader, { borderBottomColor: colors.border }]}>
+            <Feather name="shield" size={14} color="#00FFB2" />
+            <Text style={[ss.sectionTitle, { color: colors.foreground }]}>Risk Limitleri</Text>
+            {savedAt && !isDirty && (
+              <Text style={[ss.savedText, { color: "#00FFB2" }]}>✓ kaydedildi</Text>
+            )}
+          </View>
+          <Text style={[ss.desc, { color: colors.mutedForeground }]}>
+            Bu limitler sunucu tarafında zorunlu kılınır. AI ajan bu sınırları aşamaz.
+          </Text>
 
-        {isDirty && (
-          <Pressable
-            style={({ pressed }) => [styles.saveBtn, { backgroundColor: "#00FFB2", opacity: pressed || saveMutation.isPending ? 0.7 : 1 }]}
-            onPress={() => saveMutation.mutate({ ...merged })}
-            disabled={saveMutation.isPending}
-          >
-            <Text style={[styles.saveBtnText, { color: "#0b1326", fontFamily: "Inter_700Bold" }]}>
-              {saveMutation.isPending ? "Kaydediliyor…" : "Sunucuya Kaydet"}
-            </Text>
-          </Pressable>
-        )}
-      </View>
+          {FIELDS.map((f) => (
+            <StepRow
+              key={String(f.key)}
+              field={f}
+              value={Number(merged[f.key] ?? f.min)}
+              onChange={(v) => setLocal((l) => ({ ...l, [f.key]: v }))}
+            />
+          ))}
 
-      <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={[styles.sectionHeader, { borderBottomColor: colors.border }]}>
-          <Feather name="key" size={14} color="#00FFB2" />
-          <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>Exchange Vault</Text>
+          {isDirty && (
+            <Pressable
+              style={({ pressed }) => [
+                ss.saveBtn,
+                { backgroundColor: "#00FFB2", opacity: pressed || saveMutation.isPending ? 0.7 : 1 },
+              ]}
+              onPress={() => saveMutation.mutate({ ...merged })}
+              disabled={saveMutation.isPending}
+            >
+              <Text style={[ss.saveBtnText, { color: "#0b1326" }]}>
+                {saveMutation.isPending ? "Kaydediliyor…" : "Sunucuya Kaydet"}
+              </Text>
+            </Pressable>
+          )}
         </View>
-        {[
-          ["Binance", "BINANCE_API_KEY"],
-          ["Bybit", "BYBIT_API_KEY"],
-          ["OKX", "OKX_API_KEY"],
-          ["KuCoin", "KUCOIN_API_KEY"],
-          ["Kraken", "KRAKEN_API_KEY"],
-        ].map(([name]) => (
-          <View key={name} style={[styles.exchangeRow, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.exName, { color: colors.foreground, fontFamily: "Inter_500Medium" }]}>{name}</Text>
-            <View style={[styles.lockBadge, { borderColor: colors.border }]}>
-              <Feather name="lock" size={11} color={colors.mutedForeground} />
-              <Text style={[styles.lockText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>Replit Secrets</Text>
+
+        {/* ── EXCHANGE VAULT ────────────────────────────────────── */}
+        <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[ss.sectionHeader, { borderBottomColor: colors.border }]}>
+            <Feather name="key" size={14} color="#00FFB2" />
+            <Text style={[ss.sectionTitle, { color: colors.foreground }]}>Exchange Vault</Text>
+          </View>
+          {[
+            ["Binance", "BINANCE_API_KEY"],
+            ["Bybit", "BYBIT_API_KEY"],
+            ["OKX", "OKX_API_KEY"],
+            ["KuCoin", "KUCOIN_API_KEY"],
+            ["Kraken", "KRAKEN_API_KEY"],
+          ].map(([name]) => (
+            <View key={name} style={[ss.exchangeRow, { borderBottomColor: colors.border }]}>
+              <Text style={[ss.exName, { color: colors.foreground }]}>{name}</Text>
+              <View style={[ss.lockBadge, { borderColor: colors.border }]}>
+                <Feather name="lock" size={11} color={colors.mutedForeground} />
+                <Text style={[ss.lockText, { color: colors.mutedForeground }]}>Replit Secrets</Text>
+              </View>
             </View>
-          </View>
-        ))}
-        <Text style={[styles.vaultNote, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-          Replit → Secrets bölümüne {"{EXCHANGE}_API_KEY"} formatında ekle. KuCoin / OKX için ayrıca passphrase gereklidir.
-        </Text>
-      </View>
-
-      <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={[styles.sectionHeader, { borderBottomColor: colors.border }]}>
-          <Feather name="info" size={14} color={colors.mutedForeground} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>Sistem Bilgisi</Text>
+          ))}
+          <Text style={[ss.vaultNote, { color: colors.mutedForeground }]}>
+            Replit → Secrets bölümüne {"{EXCHANGE}_API_KEY"} formatında ekle.
+          </Text>
         </View>
-        {[
-          ["Versiyon", "v5.0.0"],
-          ["Backend", "Express 5 + CCXT 4.5"],
-          ["AI Modeli", "claude-sonnet-4-6"],
-          ["Veri Kaynağı", "KuCoin (genel)"],
-          ["PolicyGuard", "11 kontrol aktif"],
-          ["Ledger", "JSONL kalıcı append-only"],
-        ].map(([label, val]) => (
-          <View key={label} style={[styles.infoRow, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.infoLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>{label}</Text>
-            <Text style={[styles.infoVal, { color: colors.foreground, fontFamily: "Inter_500Medium" }]}>{val}</Text>
+
+        {/* ── SİSTEM BİLGİSİ ────────────────────────────────────── */}
+        <View style={[ss.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[ss.sectionHeader, { borderBottomColor: colors.border }]}>
+            <Feather name="info" size={14} color={colors.mutedForeground} />
+            <Text style={[ss.sectionTitle, { color: colors.foreground }]}>Sistem Bilgisi</Text>
           </View>
-        ))}
-      </View>
-    </ScrollView>
-    <AgentChatSheet
-      pageId="settings"
-      pageContext="Settings sayfası — risk limitleri, exchange vault, sistem bilgisi"
-    />
+          {[
+            ["Versiyon", "v5.0.0"],
+            ["Backend", "Express 5 + CCXT 4.5"],
+            ["AI Modeli", "claude-sonnet-4-6"],
+            ["Veri Kaynağı", "KuCoin (genel)"],
+            ["PolicyGuard", "11 kontrol aktif"],
+            ["Ledger", "JSONL kalıcı append-only"],
+          ].map(([label, val]) => (
+            <View key={label} style={[ss.infoRow, { borderBottomColor: colors.border }]}>
+              <Text style={[ss.infoLabel, { color: colors.mutedForeground }]}>{label}</Text>
+              <Text style={[ss.infoVal, { color: colors.foreground }]}>{val}</Text>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+
+      <AgentChatSheet
+        pageId="settings"
+        pageContext="Settings sayfası — execution mode, risk limitleri, exchange vault"
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const ss = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: 16, gap: 16 },
-  title: { fontSize: 22 },
+  title: { fontSize: 22, fontFamily: "Inter_700Bold" },
   section: { borderRadius: 14, borderWidth: 1, overflow: "hidden" },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8, padding: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  sectionTitle: { fontSize: 14, flex: 1 },
-  savedText: { fontSize: 12 },
-  desc: { fontSize: 12, lineHeight: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  sectionTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", flex: 1 },
+  savedText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  desc: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  modeGrid: { flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingBottom: 12 },
+  modeBtn: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+    gap: 6,
+  },
+  modeBtnLabel: { fontSize: 10, letterSpacing: 0.5 },
+  activeDot: { width: 4, height: 4, borderRadius: 2 },
+  modeDesc: { flexDirection: "row", gap: 8, alignItems: "flex-start", padding: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  modeDescTxt: { fontSize: 11, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 15 },
+  modeError: { flexDirection: "row", gap: 8, padding: 12, borderWidth: 1, margin: 12, borderRadius: 10 },
+  modeErrorTxt: { fontSize: 11, fontFamily: "Inter_400Regular", flex: 1 },
   stepRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  stepLabel: { fontSize: 13, flex: 1 },
+  stepLabel: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 },
   stepper: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepBtn: { width: 30, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  stepVal: { fontSize: 14 },
+  stepVal: { fontSize: 14, fontFamily: "Inter_700Bold" },
   saveBtn: { margin: 14, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
-  saveBtnText: { fontSize: 14 },
+  saveBtnText: { fontSize: 14, fontFamily: "Inter_700Bold" },
   exchangeRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  exName: { fontSize: 14 },
+  exName: { fontSize: 14, fontFamily: "Inter_500Medium" },
   lockBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },
-  lockText: { fontSize: 11 },
-  vaultNote: { fontSize: 11, lineHeight: 16, padding: 14 },
+  lockText: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  vaultNote: { fontSize: 11, fontFamily: "Inter_400Regular", lineHeight: 16, padding: 14 },
   infoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  infoLabel: { fontSize: 13 },
-  infoVal: { fontSize: 13 },
+  infoLabel: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  infoVal: { fontSize: 13, fontFamily: "Inter_500Medium" },
 });

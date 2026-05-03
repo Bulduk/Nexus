@@ -3,20 +3,28 @@ import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  Animated,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
-import { apiGet, apiPost, type RiskStatus, type OhlcvResp } from "@/lib/api";
+import {
+  apiGet,
+  apiPost,
+  type RiskStatus,
+  type OhlcvResp,
+  type ExecutionMode,
+  type ModeChangeResult,
+} from "@/lib/api";
 import SparklineChart from "@/components/SparklineChart";
 import { TickerSkeleton } from "@/components/SkeletonLoader";
 
@@ -30,6 +38,13 @@ const BOOT_MSG =
   `NEXUS.PRIME > Sistem online. Merhaba.\n\nModeller: OpenClaw · Mirofish · Betafish · Onyx\nVeri: KuCoin (public) + Binance (private)\nCouncil: 4-ajan konsensüs aktif\n\nKomutlar: [SCAN] [ROUTE] [REPORT] [COUNCIL] [RISK]\nTürkçe veya İngilizce konuşabilirsin.`;
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
+
+const EXEC_MODE_CONFIG: Record<ExecutionMode, { label: string; color: string; icon: string; desc: string }> = {
+  paper:        { label: "PAPER",     color: "#A78BFA", icon: "file",       desc: "Simülasyon modu" },
+  semi:         { label: "SEMI",      color: "#38BDF8", icon: "user-check", desc: "Manuel onay gerekli" },
+  auto_confirm: { label: "AUTO",      color: "#F59E0B", icon: "zap",        desc: "Düşük risk otomatik" },
+  full_auto:    { label: "FULL AUTO", color: "#FF4D6D", icon: "activity",   desc: "Tam otomatik trading" },
+};
 
 function useTicker(symbol: string) {
   return useQuery<OhlcvResp>({
@@ -55,10 +70,7 @@ function LiveDot() {
   }, [scale]);
   return (
     <Animated.View
-      style={{
-        width: 6, height: 6, borderRadius: 3, backgroundColor: "#00FFB2",
-        transform: [{ scale }],
-      }}
+      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#00FFB2", transform: [{ scale }] }}
     />
   );
 }
@@ -66,9 +78,7 @@ function LiveDot() {
 function TickerCard({ symbol }: { symbol: string }) {
   const colors = useColors();
   const { data, isLoading } = useTicker(symbol);
-
   if (isLoading) return <TickerSkeleton />;
-
   const candles = data?.candles ?? [];
   const prices = candles.map((c) => c.close);
   const last = candles[candles.length - 1];
@@ -78,7 +88,6 @@ function TickerCard({ symbol }: { symbol: string }) {
   const isUp = change >= 0;
   const base = symbol.replace("/USDT", "");
   const trendColor = isUp ? "#00FFB2" : "#FF4D6D";
-
   return (
     <View style={[styles.tickerCard, { backgroundColor: colors.card, borderColor: `${trendColor}33` }]}>
       <View style={styles.tickerTop}>
@@ -100,6 +109,101 @@ function TickerCard({ symbol }: { symbol: string }) {
   );
 }
 
+function ModeSwitcherModal({
+  visible,
+  onClose,
+  current,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  current: ExecutionMode;
+}) {
+  const colors = useColors();
+  const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
+
+  const modeMutation = useMutation({
+    mutationFn: (mode: ExecutionMode) =>
+      apiPost<ModeChangeResult>("/risk/mode", { mode }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["risk-status"] });
+      onClose();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+    onError: () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    },
+  });
+
+  return (
+    <Modal visible={visible} animationType="fade" transparent>
+      <View style={ms.overlay}>
+        <Pressable style={ms.backdrop} onPress={onClose} />
+        <View style={[ms.panel, { backgroundColor: colors.card, borderColor: colors.border, paddingBottom: insets.bottom + 8 }]}>
+          <View style={[ms.header, { borderBottomColor: colors.border }]}>
+            <Feather name="zap" size={14} color="#F59E0B" />
+            <Text style={[ms.title, { color: colors.foreground }]}>Execution Mode Seç</Text>
+            <Pressable onPress={onClose}>
+              <Feather name="x" size={16} color={colors.mutedForeground} />
+            </Pressable>
+          </View>
+          {(Object.entries(EXEC_MODE_CONFIG) as [ExecutionMode, typeof EXEC_MODE_CONFIG[ExecutionMode]][]).map(([id, cfg]) => {
+            const active = current === id;
+            const pending = modeMutation.isPending && modeMutation.variables === id;
+            return (
+              <Pressable
+                key={id}
+                onPress={() => {
+                  if (active || modeMutation.isPending) return;
+                  Haptics.impactAsync(
+                    id === "full_auto"
+                      ? Haptics.ImpactFeedbackStyle.Heavy
+                      : Haptics.ImpactFeedbackStyle.Medium
+                  );
+                  modeMutation.mutate(id);
+                }}
+                style={[
+                  ms.row,
+                  { borderBottomColor: colors.border },
+                  active && { backgroundColor: `${cfg.color}0A` },
+                  modeMutation.isPending && !pending && { opacity: 0.5 },
+                ]}
+              >
+                <View style={[ms.iconBox, { backgroundColor: `${cfg.color}18` }]}>
+                  {pending ? (
+                    <ActivityIndicator size="small" color={cfg.color} />
+                  ) : (
+                    <Feather name={cfg.icon as any} size={16} color={cfg.color} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[ms.rowLabel, { color: active ? cfg.color : colors.foreground, fontFamily: active ? "Inter_700Bold" : "Inter_500Medium" }]}>
+                    {cfg.label}
+                  </Text>
+                  <Text style={[ms.rowDesc, { color: colors.mutedForeground }]}>{cfg.desc}</Text>
+                </View>
+                {active && <Feather name="check-circle" size={16} color={cfg.color} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const ms = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.6)" },
+  backdrop: { ...StyleSheet.absoluteFillObject },
+  panel: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: 8, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
+  title: { fontSize: 14, fontFamily: "Inter_600SemiBold", flex: 1 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  rowLabel: { fontSize: 13 },
+  rowDesc: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+});
+
 export default function NexusScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -108,6 +212,7 @@ export default function NexusScreen() {
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -120,9 +225,10 @@ export default function NexusScreen() {
 
   const profile = riskStatus?.profile;
   const isKilled = profile?.killSwitchEngaged ?? false;
-  const isArmed = profile?.liveTradingArmed ?? false;
-  const modeColor = isKilled ? "#FF4D6D" : isArmed ? "#00FFB2" : "#F59E0B";
-  const modeLabel = isKilled ? "KILLED" : isArmed ? "LIVE" : "PAPER";
+  const executionMode: ExecutionMode = riskStatus?.execution_mode ?? "paper";
+  const modeCfg = EXEC_MODE_CONFIG[isKilled ? "full_auto" : executionMode];
+  const modeColor = isKilled ? "#FF4D6D" : modeCfg.color;
+  const modeLabel = isKilled ? "KILLED" : modeCfg.label;
 
   const scrollToEnd = useCallback(() => {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
@@ -148,7 +254,10 @@ export default function NexusScreen() {
       setMsgs((prev) => [...prev, { role: "assistant", ts: Date.now(), content: reply }]);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
-      setMsgs((prev) => [...prev, { role: "assistant", ts: Date.now(), content: `⚠️ ${err instanceof Error ? err.message : String(err)}` }]);
+      setMsgs((prev) => [
+        ...prev,
+        { role: "assistant", ts: Date.now(), content: `⚠️ ${err instanceof Error ? err.message : String(err)}` },
+      ]);
     } finally {
       setSending(false);
     }
@@ -162,10 +271,18 @@ export default function NexusScreen() {
           <Text style={[styles.brandSub, { color: colors.mutedForeground }]}>Supervisor AI · v5</Text>
         </View>
         <View style={styles.topRight}>
-          <View style={[styles.modePill, { borderColor: `${modeColor}55`, backgroundColor: `${modeColor}18` }]}>
+          <Pressable
+            onPress={() => {
+              if (isKilled) return;
+              Haptics.selectionAsync();
+              setModeOpen(true);
+            }}
+            style={[styles.modePill, { borderColor: `${modeColor}55`, backgroundColor: `${modeColor}18` }]}
+          >
             <LiveDot />
             <Text style={[styles.modeTxt, { color: modeColor }]}>{modeLabel}</Text>
-          </View>
+            {!isKilled && <Feather name="chevron-down" size={10} color={modeColor} />}
+          </Pressable>
           <Pressable
             style={[styles.iconBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
             onPress={() => { setMsgs([{ role: "assistant", ts: Date.now(), content: BOOT_MSG }]); Haptics.selectionAsync(); }}
@@ -175,7 +292,12 @@ export default function NexusScreen() {
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.tickerRow, { borderBottomColor: colors.border }]} contentContainerStyle={styles.tickerContent}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.tickerRow, { borderBottomColor: colors.border }]}
+        contentContainerStyle={styles.tickerContent}
+      >
         {SYMBOLS.map((s) => <TickerCard key={s} symbol={s} />)}
       </ScrollView>
 
@@ -258,6 +380,12 @@ export default function NexusScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      <ModeSwitcherModal
+        visible={modeOpen}
+        onClose={() => setModeOpen(false)}
+        current={executionMode}
+      />
     </View>
   );
 }
@@ -268,7 +396,7 @@ const styles = StyleSheet.create({
   brand: { fontSize: 17, fontFamily: "Inter_700Bold", letterSpacing: 1 },
   brandSub: { fontSize: 10, fontFamily: "Inter_400Regular", marginTop: 2 },
   topRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  modePill: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
+  modePill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
   modeTxt: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 0.8 },
   iconBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   tickerRow: { borderBottomWidth: StyleSheet.hairlineWidth, maxHeight: 90 },
