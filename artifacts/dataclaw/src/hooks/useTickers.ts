@@ -14,15 +14,26 @@ export interface TickerSnapshot {
 
 interface TickerResponse {
   tickers: TickerSnapshot[];
+  cached?: boolean;
+  stale?: boolean;
 }
 
 const DEFAULT_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 
-export function useTickers(symbols: string[] = DEFAULT_SYMBOLS, refreshMs: number = 5000) {
-  const [data, setData] = useState<Record<string, TickerSnapshot>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+// Client-side cache to avoid redundant re-renders across hook instances
+const clientCache = new Map<string, { data: Record<string, TickerSnapshot>; ts: number }>();
+const CLIENT_TTL = 12_000; // 12 s — slightly above server's 10 s TTL
+
+export function useTickers(symbols: string[] = DEFAULT_SYMBOLS, refreshMs = 15_000) {
   const symbolsKey = symbols.join(",");
+
+  // Seed from client-side cache on first render
+  const [data, setData] = useState<Record<string, TickerSnapshot>>(() => {
+    const hit = clientCache.get(symbolsKey);
+    return hit ? hit.data : {};
+  });
+  const [loading, setLoading] = useState(() => !clientCache.has(symbolsKey));
+  const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -30,6 +41,16 @@ export function useTickers(symbols: string[] = DEFAULT_SYMBOLS, refreshMs: numbe
     let cancelled = false;
 
     const tick = async () => {
+      // Skip if client cache is still fresh
+      const hit = clientCache.get(symbolsKey);
+      if (hit && Date.now() - hit.ts < CLIENT_TTL) {
+        if (!cancelled) {
+          setData(hit.data);
+          setLoading(false);
+        }
+        return;
+      }
+
       try {
         const res = await apiGet<TickerResponse>(
           `/markets/ticker?symbols=${encodeURIComponent(symbolsKey)}`,
@@ -37,6 +58,7 @@ export function useTickers(symbols: string[] = DEFAULT_SYMBOLS, refreshMs: numbe
         if (cancelled) return;
         const map: Record<string, TickerSnapshot> = {};
         for (const t of res.tickers) map[t.symbol] = t;
+        clientCache.set(symbolsKey, { data: map, ts: Date.now() });
         setData(map);
         setError(null);
       } catch (err) {
