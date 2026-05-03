@@ -330,15 +330,14 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
                   >
                     <span className="text-gray-400">{sym}</span>
                     <span className="text-white font-bold">
-                      ${d.price ? d.price.toFixed(2) : "…"}
+                      {d.price ? `$${d.price.toFixed(2)}` : <span className="text-gray-500">…</span>}
                     </span>
                     <span
                       className={clsx(
                         d.change >= 0 ? "text-[#00FFB2]" : "text-[#FF4D6D]",
                       )}
                     >
-                      {d.change >= 0 ? "+" : ""}
-                      {d.change?.toFixed(2)}%
+                      {d.price ? `${d.change >= 0 ? "+" : ""}${d.change?.toFixed(2)}%` : <span className="text-gray-500">…</span>}
                     </span>
                   </div>
                 ),

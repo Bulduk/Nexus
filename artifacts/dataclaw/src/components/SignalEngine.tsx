@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Target, Activity, ChevronDown, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Target, Activity, ChevronDown, ChevronRight, Zap, X, CheckCircle2 } from "lucide-react";
 import { clsx } from "clsx";
 import {
   LineChart,
@@ -9,7 +9,8 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { apiGet, apiSseUrl } from "../lib/api";
+import { apiGet, apiPost, apiSseUrl } from "../lib/api";
+import { toast } from "../state/toastStore";
 
 interface Candle {
   time: number;
@@ -81,6 +82,20 @@ const GRADE_COLOR: Record<string, string> = {
   D: "bg-red-500/20 text-red-400 border-red-500/30",
 };
 
+interface AutoExecPending {
+  signal: SseSignal;
+  countdown: number;
+  submitted: boolean;
+}
+
+interface AutoExecLogEntry {
+  symbol: string;
+  direction: string;
+  grade: string;
+  at: string;
+  status: "submitted" | "cancelled";
+}
+
 export default function SignalEngine() {
   const [symbol, setSymbol] = useState<string>("BTC/USDT");
   const [timeframe, setTimeframe] = useState<string>("15m");
@@ -91,6 +106,81 @@ export default function SignalEngine() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [watchlistSymbols, setWatchlistSymbols] = useState<string[]>(FALLBACK_SYMBOLS);
+
+  // ── Exec mode (auto_confirm / full_auto triggers) ────────────────────────
+  const execModeRef = useRef<string>("paper");
+  const [execMode, setExecMode] = useState<string>("paper");
+  const [pendingAutoExec, setPendingAutoExec] = useState<AutoExecPending | null>(null);
+  const [autoExecLog, setAutoExecLog] = useState<AutoExecLogEntry[]>([]);
+
+  // ── Exec mode polling ───────────────────────────────────────────────────
+  useEffect(() => {
+    const poll = () =>
+      apiGet<{ execution_mode: string }>("/risk/status")
+        .then((d) => {
+          if (d.execution_mode) {
+            execModeRef.current = d.execution_mode;
+            setExecMode(d.execution_mode);
+          }
+        })
+        .catch(() => {});
+    void poll();
+    const i = setInterval(poll, 20_000);
+    return () => clearInterval(i);
+  }, []);
+
+  // ── Auto-exec intent submit ──────────────────────────────────────────────
+  const submitSignalAsIntent = useCallback(async (sig: SseSignal) => {
+    try {
+      await apiPost("/intent/submit", {
+        symbol: sig.symbol,
+        direction: sig.direction,
+        confidence_pct: sig.confidence,
+        price: sig.price,
+        leverage: sig.suggested_leverage,
+        atr_pct: sig.trace.factors.atrPct,
+        agent_source: sig.source,
+        mode: "paper",
+        decision_trace: [sig.trace.why_entry, sig.trace.why_stop],
+      });
+      setAutoExecLog((prev) => [
+        { symbol: sig.symbol, direction: sig.direction, grade: sig.trace.grade, at: new Date().toLocaleTimeString(), status: "submitted" as const },
+        ...prev,
+      ].slice(0, 5));
+      toast({
+        kind: "autoexec",
+        title: `AUTO EXEC — ${sig.direction} ${sig.symbol}`,
+        body: `${sig.trace.grade}-grade · conf ${sig.confidence}% · entry $${sig.entry.toFixed(2)} · paper ledger`,
+        durationMs: 6000,
+      });
+    } catch {
+      setAutoExecLog((prev) => [
+        { symbol: sig.symbol, direction: sig.direction, grade: sig.trace.grade, at: new Date().toLocaleTimeString(), status: "cancelled" as const },
+        ...prev,
+      ].slice(0, 5));
+      toast({
+        kind: "error",
+        title: `Auto-exec başarısız — ${sig.symbol}`,
+        body: "Intent gönderimi sırasında hata oluştu",
+        durationMs: 5000,
+      });
+    }
+  }, []);
+
+  // ── Auto-confirm countdown ticker ───────────────────────────────────────
+  useEffect(() => {
+    if (!pendingAutoExec || pendingAutoExec.submitted) return;
+    if (pendingAutoExec.countdown <= 0) {
+      const sig = pendingAutoExec.signal;
+      setPendingAutoExec((p) => (p ? { ...p, submitted: true } : null));
+      void submitSignalAsIntent(sig).then(() => setTimeout(() => setPendingAutoExec(null), 2500));
+      return;
+    }
+    const t = setTimeout(() => {
+      setPendingAutoExec((p) => (p ? { ...p, countdown: p.countdown - 1 } : null));
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [pendingAutoExec, submitSignalAsIntent]);
 
   // Watchlist'ten sembol listesini çek
   useEffect(() => {
@@ -158,14 +248,31 @@ export default function SignalEngine() {
           | { type: "handshake" };
         if (payload.type !== "signal") return;
         setSignals((prev) => [payload, ...prev].slice(0, 12));
+
+        // ── Auto-exec trigger for grade A/B signals ──────────────────────
+        const grade = payload.trace.grade;
+        if (grade === "A" || grade === "B") {
+          const mode = execModeRef.current;
+          if (mode === "full_auto") {
+            void (async () => {
+              await submitSignalAsIntent(payload);
+            })();
+          } else if (mode === "auto_confirm") {
+            setPendingAutoExec((prev) => {
+              if (!prev || prev.submitted) {
+                return { signal: payload, countdown: 10, submitted: false };
+              }
+              return prev;
+            });
+          }
+        }
       } catch {
         // ignore
       }
     };
-    sse.onerror = () => {
-      // EventSource auto-reconnects.
-    };
+    sse.onerror = () => {};
     return () => sse.close();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const chartData = candles.map((c) => ({
@@ -178,14 +285,152 @@ export default function SignalEngine() {
 
   const toggle = (id: string) => setExpanded((e) => ({ ...e, [id]: !e[id] }));
 
+  const execModeLabel: Record<string, { label: string; color: string }> = {
+    paper:        { label: "PAPER",     color: "#A78BFA" },
+    semi:         { label: "SEMI",      color: "#38BDF8" },
+    auto_confirm: { label: "AUTO CONF", color: "#F59E0B" },
+    full_auto:    { label: "FULL AUTO", color: "#FF4D6D" },
+  };
+
   return (
     <div className="flex-1 flex flex-col h-full bg-[#050505] relative z-10 overflow-hidden">
+
+      {/* ── Auto-Confirm Countdown Overlay ─────────────────────────────────── */}
+      {pendingAutoExec && (
+        <div
+          className="absolute top-4 right-4 z-50 rounded-2xl border p-4 flex flex-col gap-3 shadow-2xl w-72"
+          style={{
+            background: "rgba(10,12,22,0.97)",
+            borderColor: pendingAutoExec.submitted ? "rgba(0,201,167,0.4)" : "rgba(245,158,11,0.4)",
+            boxShadow: pendingAutoExec.submitted
+              ? "0 0 30px rgba(0,201,167,0.2)"
+              : "0 0 30px rgba(245,158,11,0.2)",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Zap size={13} style={{ color: pendingAutoExec.submitted ? "#00C9A7" : "#F59E0B" }} />
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider"
+                style={{ color: pendingAutoExec.submitted ? "#00C9A7" : "#F59E0B" }}>
+                {pendingAutoExec.submitted ? "Emir Gönderildi" : "AUTO CONFIRM"}
+              </span>
+            </div>
+            {!pendingAutoExec.submitted && (
+              <button
+                onClick={() => {
+                  setAutoExecLog((prev) => [{
+                    symbol: pendingAutoExec.signal.symbol,
+                    direction: pendingAutoExec.signal.direction,
+                    grade: pendingAutoExec.signal.trace.grade,
+                    at: new Date().toLocaleTimeString(),
+                    status: "cancelled" as const,
+                  }, ...prev].slice(0, 5));
+                  setPendingAutoExec(null);
+                }}
+                className="w-6 h-6 flex items-center justify-center rounded-lg border border-white/10 hover:border-white/30 transition-colors"
+                style={{ color: "var(--color-muted)" }}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span
+              className="text-xs font-bold font-mono px-2 py-0.5 rounded"
+              style={{
+                background: pendingAutoExec.signal.direction === "LONG" ? "rgba(0,201,167,0.15)" : "rgba(255,77,109,0.15)",
+                color: pendingAutoExec.signal.direction === "LONG" ? "#00C9A7" : "#FF4D6D",
+              }}
+            >
+              {pendingAutoExec.signal.direction}
+            </span>
+            <span className="text-xs font-bold text-white">{pendingAutoExec.signal.symbol}</span>
+            <span
+              className={clsx("text-[9px] px-1.5 py-0.5 rounded font-bold border",
+                GRADE_COLOR[pendingAutoExec.signal.trace.grade])}
+            >
+              {pendingAutoExec.signal.trace.grade}·{pendingAutoExec.signal.trace.confluence}/5
+            </span>
+          </div>
+
+          <div className="flex gap-3 text-[9px] font-mono" style={{ color: "var(--color-muted)" }}>
+            <span>Güven <span className="text-white">{pendingAutoExec.signal.confidence}%</span></span>
+            <span>Giriş <span className="text-white">{pendingAutoExec.signal.entry.toFixed(2)}</span></span>
+            <span>RR <span className="text-white">{pendingAutoExec.signal.rr}</span></span>
+          </div>
+
+          {!pendingAutoExec.submitted ? (
+            <div className="flex items-center gap-3">
+              <div
+                className="relative flex-1 h-1.5 rounded-full overflow-hidden"
+                style={{ background: "rgba(245,158,11,0.15)" }}
+              >
+                <div
+                  className="absolute left-0 top-0 h-full rounded-full transition-all"
+                  style={{
+                    width: `${(pendingAutoExec.countdown / 10) * 100}%`,
+                    background: pendingAutoExec.countdown <= 3 ? "#FF4D6D" : "#F59E0B",
+                  }}
+                />
+              </div>
+              <span
+                className="text-sm font-bold font-mono shrink-0 w-5 text-right"
+                style={{ color: pendingAutoExec.countdown <= 3 ? "#FF4D6D" : "#F59E0B" }}
+              >
+                {pendingAutoExec.countdown}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-[10px] font-mono" style={{ color: "#00C9A7" }}>
+              <CheckCircle2 size={12} />
+              Paper ledger'a kaydedildi
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Auto-Exec Log (last 5 entries) ──────────────────────────────────── */}
+      {autoExecLog.length > 0 && (
+        <div className="absolute bottom-4 right-4 z-40 flex flex-col gap-1">
+          {autoExecLog.slice(0, 3).map((entry, i) => (
+            <div
+              key={i}
+              className="px-3 py-1.5 rounded-lg border text-[9px] font-mono flex items-center gap-2"
+              style={{
+                background: entry.status === "submitted" ? "rgba(0,201,167,0.08)" : "rgba(255,77,109,0.08)",
+                borderColor: entry.status === "submitted" ? "rgba(0,201,167,0.2)" : "rgba(255,77,109,0.2)",
+                color: entry.status === "submitted" ? "#00C9A7" : "#FF4D6D",
+                opacity: i === 0 ? 1 : 0.6 - i * 0.1,
+              }}
+            >
+              {entry.status === "submitted" ? "✓" : "✗"}
+              <span className="text-white">{entry.symbol}</span>
+              <span>{entry.direction}</span>
+              <span style={{ color: "var(--color-muted)" }}>{entry.at}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="p-3 md:p-6 border-b border-white/5 shrink-0 bg-black/40 backdrop-blur-md flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4">
         <div className="min-w-0">
-          <h2 className="text-base md:text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
-            <Activity size={16} className="text-[#00FFB2] shrink-0" />
-            Signal Engine
-          </h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base md:text-lg font-bold text-white flex items-center gap-2 font-['Syne']">
+              <Activity size={16} className="text-[#00FFB2] shrink-0" />
+              Signal Engine
+            </h2>
+            <span
+              className="text-[9px] font-mono font-bold px-2 py-0.5 rounded border"
+              style={{
+                color: execModeLabel[execMode]?.color ?? "#A78BFA",
+                borderColor: (execModeLabel[execMode]?.color ?? "#A78BFA") + "40",
+                background: (execModeLabel[execMode]?.color ?? "#A78BFA") + "15",
+              }}
+            >
+              {execModeLabel[execMode]?.label ?? execMode.toUpperCase()}
+            </span>
+          </div>
           <p className="text-[10px] md:text-xs text-gray-500 font-mono mt-0.5 md:mt-1 truncate">
             Multi-factor (RSI · EMA · MACD · ATR · Orderflow) · DecisionTrace per signal
           </p>

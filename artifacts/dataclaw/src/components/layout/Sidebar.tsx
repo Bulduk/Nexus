@@ -15,7 +15,15 @@ const NAV_ITEMS = [
   { id: 'admin',      icon: Settings,       label: 'Admin',      subtitle: 'Vault & Keys' },
 ];
 
-export function Sidebar({ currentTab, setTab }: { currentTab: string; setTab: (t: string) => void }) {
+export function Sidebar({
+  currentTab,
+  setTab,
+  badges = {},
+}: {
+  currentTab: string;
+  setTab: (t: string) => void;
+  badges?: Record<string, number>;
+}) {
   const killSwitchEngaged = usePersistentStore(s => s.killSwitchEngaged);
   const setKillSwitch = usePersistentStore(s => s.setKillSwitch);
 
@@ -40,6 +48,7 @@ export function Sidebar({ currentTab, setTab }: { currentTab: string; setTab: (t
         {NAV_ITEMS.map((item) => {
           const active = currentTab === item.id;
           const Icon = item.icon;
+          const badgeCount = badges[item.id] ?? 0;
           return (
             <button
               key={item.id}
@@ -65,7 +74,20 @@ export function Sidebar({ currentTab, setTab }: { currentTab: string; setTab: (t
                 </span>
                 <span className="text-[9px] truncate" style={{ color: "var(--color-muted)" }}>{item.subtitle}</span>
               </div>
-              {active && (
+              {badgeCount > 0 && (
+                <span
+                  className="shrink-0 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[9px] font-bold font-mono px-1"
+                  style={{
+                    background: "rgba(245,158,11,0.2)",
+                    color: "#F59E0B",
+                    border: "1px solid rgba(245,158,11,0.35)",
+                    boxShadow: "0 0 8px rgba(245,158,11,0.25)",
+                  }}
+                >
+                  {badgeCount > 9 ? "9+" : badgeCount}
+                </span>
+              )}
+              {active && badgeCount === 0 && (
                 <div
                   className="w-1.5 h-1.5 rounded-full shrink-0"
                   style={{ background: "var(--color-accent)", boxShadow: "0 0 6px var(--color-accent)" }}
@@ -95,7 +117,15 @@ export function Sidebar({ currentTab, setTab }: { currentTab: string; setTab: (t
   );
 }
 
-export function MobileBottomNav({ currentTab, setTab }: { currentTab: string; setTab: (t: string) => void }) {
+export function MobileBottomNav({
+  currentTab,
+  setTab,
+  badges = {},
+}: {
+  currentTab: string;
+  setTab: (t: string) => void;
+  badges?: Record<string, number>;
+}) {
   return (
     <nav
       className="md:hidden fixed bottom-0 left-0 right-0 z-30 backdrop-blur border-t transition-colors duration-200"
@@ -105,16 +135,25 @@ export function MobileBottomNav({ currentTab, setTab }: { currentTab: string; se
         {NAV_ITEMS.map((item) => {
           const active = currentTab === item.id;
           const Icon = item.icon;
+          const badgeCount = badges[item.id] ?? 0;
           return (
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className="flex flex-col items-center justify-center gap-1 py-2 transition-colors font-mono"
+              className="flex flex-col items-center justify-center gap-1 py-2 transition-colors font-mono relative"
               style={{ color: active ? "var(--color-accent)" : "var(--color-muted)" }}
             >
               <Icon size={14} />
               <span className="text-[7px] font-semibold tracking-tight leading-none">{item.label}</span>
-              {active && (
+              {badgeCount > 0 && (
+                <span
+                  className="absolute top-1 right-1 min-w-[14px] h-[14px] flex items-center justify-center rounded-full text-[8px] font-bold px-0.5"
+                  style={{ background: "#F59E0B", color: "#000" }}
+                >
+                  {badgeCount > 9 ? "9+" : badgeCount}
+                </span>
+              )}
+              {active && badgeCount === 0 && (
                 <div
                   className="w-1 h-1 rounded-full -mt-0.5"
                   style={{ background: "var(--color-accent)", boxShadow: "0 0 4px var(--color-accent)" }}

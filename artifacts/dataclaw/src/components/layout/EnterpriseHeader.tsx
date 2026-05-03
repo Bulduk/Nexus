@@ -23,6 +23,22 @@ export function EnterpriseHeader({
   }, []);
 
   const hhmmss = time.split('T')[1].split('.')[0];
+  const isLoading: boolean = audit.tickerLoading ?? false;
+
+  function renderPrice(price: number) {
+    if (isLoading && price === 0) return <span style={{ color: "var(--color-muted)" }}>…</span>;
+    return <span className="font-bold" style={{ color: "var(--color-text)" }}>${formatP(price)}</span>;
+  }
+
+  function renderChange(change: number) {
+    if (isLoading && change === 0) return <span style={{ color: "var(--color-muted)" }}>…</span>;
+    const isUp = change >= 0;
+    return (
+      <span className={clsx("font-bold", isUp ? "text-[#00C176]" : "text-[#F04A5A]")}>
+        {isUp ? "+" : ""}{change.toFixed(2)}%
+      </span>
+    );
+  }
 
   return (
     <div
@@ -36,20 +52,15 @@ export function EnterpriseHeader({
           className="flex items-center border rounded-lg px-3 h-8 overflow-hidden flex-1 max-w-2xl"
           style={{ background: "var(--color-surface-high)", borderColor: "var(--color-border)" }}
         >
-          <div className="flex gap-6 animate-pulse-slow overflow-x-auto no-scrollbar whitespace-nowrap">
-            {Object.entries(audit.market).map(([sym, d]: [string, any]) => {
-              const isUp = d.change >= 0;
-              return (
-                <div key={sym} className="flex items-center gap-2 text-[10px]">
-                  <span className="font-semibold" style={{ color: "var(--color-muted)" }}>{sym.replace('/USDT', '')}</span>
-                  <span className="font-bold" style={{ color: "var(--color-text)" }}>${formatP(d.price)}</span>
-                  <span className={clsx("font-bold", isUp ? "text-[#00C176]" : "text-[#F04A5A]")}>
-                    {isUp ? "+" : ""}{d.change.toFixed(2)}%
-                  </span>
-                  <span className="ml-1" style={{ color: "var(--color-dim)" }}>vol:{d.vol}</span>
-                </div>
-              );
-            })}
+          <div className="flex gap-6 overflow-x-auto no-scrollbar whitespace-nowrap">
+            {Object.entries(audit.market).map(([sym, d]: [string, any]) => (
+              <div key={sym} className="flex items-center gap-2 text-[10px]">
+                <span className="font-semibold" style={{ color: "var(--color-muted)" }}>{sym.replace('/USDT', '')}</span>
+                {renderPrice(d.price)}
+                {renderChange(d.change)}
+                <span className="ml-1" style={{ color: "var(--color-dim)" }}>vol:{d.vol}</span>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -80,7 +91,6 @@ export function EnterpriseHeader({
             </span>
             <span style={{ color: "var(--color-muted)" }}>[{activeExchange.toUpperCase()}]</span>
           </div>
-          {/* Theme toggle */}
           {toggleTheme && (
             <>
               <div className="w-px h-4" style={{ background: "var(--color-border)" }} />
@@ -106,14 +116,20 @@ export function EnterpriseHeader({
         >
           <div className="flex gap-4 overflow-x-auto no-scrollbar whitespace-nowrap w-full">
             {Object.entries(audit.market).map(([sym, d]: [string, any]) => {
-              const isUp = d.change >= 0;
+              const isUp = (d.change ?? 0) >= 0;
               return (
                 <div key={sym} className="flex items-center gap-1.5 text-[10px] shrink-0">
                   <span className="font-semibold" style={{ color: "var(--color-muted)" }}>{sym.replace('/USDT', '')}</span>
-                  <span className="font-bold" style={{ color: "var(--color-text)" }}>${formatP(d.price)}</span>
-                  <span className={clsx("font-bold", isUp ? "text-[#00C176]" : "text-[#F04A5A]")}>
-                    {isUp ? "+" : ""}{d.change.toFixed(2)}%
-                  </span>
+                  {isLoading && d.price === 0
+                    ? <span style={{ color: "var(--color-muted)" }}>…</span>
+                    : <span className="font-bold" style={{ color: "var(--color-text)" }}>${formatP(d.price)}</span>
+                  }
+                  {isLoading && d.change === 0
+                    ? null
+                    : <span className={clsx("font-bold", isUp ? "text-[#00C176]" : "text-[#F04A5A]")}>
+                        {isUp ? "+" : ""}{(d.change ?? 0).toFixed(2)}%
+                      </span>
+                  }
                 </div>
               );
             })}

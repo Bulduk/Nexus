@@ -17,23 +17,31 @@ export interface Position {
   openedAt: number
 }
 
+export interface EquityPoint {
+  t: number
+  v: number
+}
+
 interface SimState {
   balance: number
   positions: Position[]
   history: Position[]
-  
+  equityCurve: EquityPoint[]
+
   openPosition: (agentId: string, symbol: string, side: 'LONG'|'SHORT', qty: number, price: number, leverage: number) => void
   closePosition: (id: string, price: number) => void
   updatePrices: (prices: Record<string, number>) => void
 }
 
+const INITIAL_BALANCE = 100_000;
+
 export const useSimEngine = create<SimState>()((set) => ({
-  balance: 100000, // $100k simulated paper trading account
+  balance: INITIAL_BALANCE,
   positions: [],
   history: [],
+  equityCurve: [{ t: Date.now(), v: INITIAL_BALANCE }],
 
   openPosition: (agentId, symbol, side, qty, price, leverage) => set((state) => {
-    // 0.05% slippage + 0.04% fee
     const slippage = price * 0.0005;
     const entryPrice = side === 'LONG' ? price + slippage : price - slippage;
     const notionalValue = qty * entryPrice;
@@ -73,38 +81,45 @@ export const useSimEngine = create<SimState>()((set) => ({
     const closeFees = notionalValue * 0.0004;
 
     const closedPos = { ...pos, markPrice: exitPrice };
-    closedPos.pnl -= closeFees; // subtract closing fees
+    closedPos.pnl -= closeFees;
 
-    // Update history
+    const newBalance = state.balance + closedPos.pnl + closedPos.marginSize;
+    const unrealizedFromOthers = state.positions
+      .filter(p => p.id !== id)
+      .reduce((acc, p) => acc + p.pnl, 0);
+
     return {
-      balance: state.balance + closedPos.pnl + closedPos.marginSize,
+      balance: newBalance,
       positions: state.positions.filter(p => p.id !== id),
-      history: [closedPos, ...state.history]
+      history: [closedPos, ...state.history],
+      equityCurve: [
+        ...state.equityCurve,
+        { t: Date.now(), v: newBalance + unrealizedFromOthers },
+      ].slice(-200),
     }
   }),
 
   updatePrices: (prices) => set((state) => {
-    return {
-      positions: state.positions.map(pos => {
-        const currentPrice = prices[pos.symbol];
-        if (!currentPrice) return pos;
-        
-        let pnl = 0;
-        if (pos.side === 'LONG') {
-          pnl = (currentPrice - pos.entryPrice) * pos.size;
-        } else {
-          pnl = (pos.entryPrice - currentPrice) * pos.size;
-        }
-        
-        const pnlPercent = (pnl / pos.marginSize) * 100;
-        
-        return {
-          ...pos,
-          markPrice: currentPrice,
-          pnl: pnl - pos.fees,
-          pnlPercent
-        }
-      })
-    }
+    const positions = state.positions.map(pos => {
+      const currentPrice = prices[pos.symbol];
+      if (!currentPrice) return pos;
+
+      let pnl = 0;
+      if (pos.side === 'LONG') {
+        pnl = (currentPrice - pos.entryPrice) * pos.size;
+      } else {
+        pnl = (pos.entryPrice - currentPrice) * pos.size;
+      }
+
+      const pnlPercent = (pnl / pos.marginSize) * 100;
+
+      return {
+        ...pos,
+        markPrice: currentPrice,
+        pnl: pnl - pos.fees,
+        pnlPercent
+      }
+    });
+    return { positions };
   })
 }))

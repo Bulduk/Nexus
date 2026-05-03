@@ -1,11 +1,20 @@
 import { useEffect, useState, useCallback } from "react";
 import { useSimEngine } from "../state/simEngine";
-import { BarChart2, Shield, ScrollText, Beaker, Wallet, RefreshCw } from "lucide-react";
+import { BarChart2, Shield, ScrollText, Beaker, Wallet, RefreshCw, TrendingUp } from "lucide-react";
 import { clsx } from "clsx";
 import { useTickers } from "../hooks/useTickers";
 import { usePersistentStore } from "../state/persistentStore";
 import { apiGet, apiPost } from "../lib/api";
 import PendingSignalsWidget from "./PendingSignalsWidget";
+import { toast } from "../state/toastStore";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+} from "recharts";
 
 const TRACKED = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 
@@ -430,10 +439,21 @@ function IntentSubmitter() {
           mode,
         },
       );
-      if (res.ok) setSubmitMsg(`✓ ${mode.toUpperCase()} fill — ${res.intent.intentId}`);
-      else setSubmitMsg(`✗ rejected: ${res.guard?.rejectedBy ?? "unknown"}`);
+      if (res.ok) {
+        setSubmitMsg(`✓ ${mode.toUpperCase()} fill — ${res.intent.intentId}`);
+        toast({
+          kind: mode === "live" ? "error" : "autoexec",
+          title: `${mode.toUpperCase()} Intent — ${direction} ${symbol}`,
+          body: `$${price.toFixed(2)} · conf ${confidence}% · ${res.intent.intentId.slice(0, 10)}`,
+          durationMs: 5000,
+        });
+      } else {
+        setSubmitMsg(`✗ rejected: ${res.guard?.rejectedBy ?? "unknown"}`);
+        toast({ kind: "warning", title: "Intent reddedildi", body: res.guard?.rejectedBy ?? "PolicyGuard check failed", durationMs: 5000 });
+      }
     } catch (err) {
       setSubmitMsg(`✗ ${err instanceof Error ? err.message : String(err)}`);
+      toast({ kind: "error", title: "Intent gönderilemedi", body: err instanceof Error ? err.message : String(err), durationMs: 5000 });
     } finally {
       setBusy(false);
     }
@@ -670,6 +690,76 @@ function OpenPositionsTable() {
   );
 }
 
+// ───────── EQUITY CURVE CHART ─────────
+function EquityCurveChart() {
+  const { equityCurve, balance, history } = useSimEngine();
+
+  const totalPnl = history.reduce((acc, p) => acc + p.pnl, 0);
+  const wins = history.filter((p) => p.pnl > 0).length;
+  const winRate = history.length > 0 ? (wins / history.length) * 100 : null;
+  const startVal = equityCurve[0]?.v ?? 100_000;
+  const endVal = equityCurve[equityCurve.length - 1]?.v ?? balance;
+  const totalPct = ((endVal - startVal) / startVal) * 100;
+
+  const chartData = equityCurve.map((p) => ({
+    t: new Date(p.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    v: parseFloat(p.v.toFixed(2)),
+  }));
+
+  return (
+    <div className="bg-white/5 border border-white/10 rounded-xl p-3 md:p-5">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
+          <TrendingUp size={14} className="text-[#00FFB2]" />
+          Equity Curve (Sim)
+        </h3>
+        <div className="flex gap-3">
+          <span className={clsx("text-[10px] font-bold font-mono", totalPnl >= 0 ? "text-[#00FFB2]" : "text-[#FF4D6D]")}>
+            {totalPnl >= 0 ? "+" : ""}${totalPnl.toFixed(2)} ({totalPct >= 0 ? "+" : ""}{totalPct.toFixed(2)}%)
+          </span>
+          {winRate !== null && (
+            <span className="text-[10px] text-gray-400 font-mono">
+              W/L {wins}/{history.length - wins} · {winRate.toFixed(0)}%
+            </span>
+          )}
+        </div>
+      </div>
+      {equityCurve.length < 2 ? (
+        <div className="h-28 flex items-center justify-center text-xs text-gray-500 italic">
+          İlk işlemi kapat — grafik güncellenecek
+        </div>
+      ) : (
+        <div className="h-32">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+              <defs>
+                <linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%"  stopColor={totalPnl >= 0 ? "#00FFB2" : "#FF4D6D"} stopOpacity={0.25} />
+                  <stop offset="95%" stopColor={totalPnl >= 0 ? "#00FFB2" : "#FF4D6D"} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey="t" hide />
+              <YAxis domain={["auto", "auto"]} hide />
+              <RechartsTooltip
+                contentStyle={{ background: "#0A0C14", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "8px", fontSize: "10px", fontFamily: "monospace" }}
+                formatter={(v: number) => [`$${v.toLocaleString()}`, "Equity"]}
+              />
+              <Area
+                type="monotone"
+                dataKey="v"
+                stroke={totalPnl >= 0 ? "#00FFB2" : "#FF4D6D"}
+                strokeWidth={1.5}
+                fill="url(#eqGrad)"
+                dot={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ───────── PAPER TAB (legacy in-browser sim) ─────────
 function PaperTab() {
   const { balance, positions, history, openPosition, closePosition, updatePrices } = useSimEngine();
@@ -700,7 +790,7 @@ function PaperTab() {
         Tarayıcı içi simülasyon. Server-side risk/ledger akışı için Live tab'ını kullan.
         Engine: {loading ? "SYNC" : "LIVE FEED"}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white/5 border border-white/10 p-3 rounded-xl">
           <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Sim Equity</div>
           <div className="text-xl md:text-2xl font-bold font-sans">
@@ -717,7 +807,12 @@ function PaperTab() {
           <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Open Positions</div>
           <div className="text-xl md:text-2xl font-bold font-sans text-blue-400">{positions.length}</div>
         </div>
+        <div className="bg-white/5 border border-white/10 p-3 rounded-xl">
+          <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Closed Trades</div>
+          <div className="text-xl md:text-2xl font-bold font-sans text-gray-300">{history.length}</div>
+        </div>
       </div>
+      <EquityCurveChart />
 
       <div className="bg-white/5 border border-white/10 rounded-xl p-3 md:p-5">
         <h3 className="text-xs font-bold text-gray-400 uppercase mb-3 tracking-wider">Quick Paper Order</h3>
@@ -864,8 +959,28 @@ function LedgerTab() {
   const filtered = filter ? entries.filter((e) => e.type === filter || e.intentId === filter) : entries;
   const types = Array.from(new Set(entries.map((e) => e.type)));
 
+  const fills = entries.filter((e) => e.type === "fill");
+  const closes = entries.filter((e) => e.type === "close");
+  const totalNotional = fills.reduce((a, e) => a + (e.notionalUsd ?? 0), 0);
+  const totalEntries = entries.length;
+
   return (
     <div className="p-3 md:p-6 flex flex-col gap-3">
+      {totalEntries > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            ["Toplam Kayıt", totalEntries.toString(), "text-white"],
+            ["Fills", fills.length.toString(), "text-[#00FFB2]"],
+            ["Closes", closes.length.toString(), "text-gray-300"],
+            ["Notional (fills)", totalNotional > 0 ? `$${totalNotional.toFixed(0)}` : "—", "text-amber-400"],
+          ].map(([label, val, cls]) => (
+            <div key={label as string} className="bg-white/5 border border-white/10 rounded-xl p-2.5">
+              <div className="text-[9px] text-gray-500 uppercase tracking-wider mb-1">{label}</div>
+              <div className={clsx("text-sm font-bold font-mono", cls)}>{val}</div>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs text-gray-400">Filter:</span>
         <button
