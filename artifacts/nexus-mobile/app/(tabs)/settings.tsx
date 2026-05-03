@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { apiGet, apiPost, type RiskStatus, type RiskProfile } from "@/lib/api";
+import AgentChatSheet from "@/components/AgentChatSheet";
 
 interface FieldDef {
   key: keyof RiskProfile;
@@ -101,9 +102,9 @@ export default function SettingsScreen() {
   const isDirty = Object.keys(local).length > 0;
 
   return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
     <ScrollView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 80 }]}
+      contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
       showsVerticalScrollIndicator={false}
     >
       <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>Settings</Text>
@@ -187,6 +188,11 @@ export default function SettingsScreen() {
         ))}
       </View>
     </ScrollView>
+    <AgentChatSheet
+      pageId="settings"
+      pageContext="Settings sayfası — risk limitleri, exchange vault, sistem bilgisi"
+    />
+    </View>
   );
 }
 

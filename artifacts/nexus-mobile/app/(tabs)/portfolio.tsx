@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { apiGet, apiPost, type RiskStatus, type OpenPosition, type OhlcvResp } from "@/lib/api";
+import AgentChatSheet from "@/components/AgentChatSheet";
 
 const TRACKED = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 
@@ -120,9 +121,9 @@ export default function PortfolioScreen() {
   };
 
   return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
     <ScrollView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 80 }]}
+      contentContainerStyle={[styles.content, { paddingTop: topPad + 12, paddingBottom: bottomPad + 180 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00FFB2" />}
       showsVerticalScrollIndicator={false}
     >
@@ -247,6 +248,11 @@ export default function PortfolioScreen() {
         ))}
       </View>
     </ScrollView>
+    <AgentChatSheet
+      pageId="portfolio"
+      pageContext="Portfolio sayfası — açık pozisyonlar, ARM/KILL switch, günlük PnL, risk limitleri"
+    />
+    </View>
   );
 }
 

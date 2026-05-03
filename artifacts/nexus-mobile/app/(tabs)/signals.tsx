@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { apiGet, type Signal } from "@/lib/api";
+import AgentChatSheet from "@/components/AgentChatSheet";
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 
@@ -178,7 +179,7 @@ export default function SignalsScreen() {
             onToggle={() => toggle(item.timestamp + item.symbol)}
           />
         )}
-        contentContainerStyle={[styles.list, { paddingBottom: bottomPad + 80 }]}
+        contentContainerStyle={[styles.list, { paddingBottom: bottomPad + 160 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00FFB2" />}
         scrollEnabled={signals.length > 0}
         ListEmptyComponent={
@@ -192,6 +193,10 @@ export default function SignalsScreen() {
             </Text>
           </View>
         }
+      />
+      <AgentChatSheet
+        pageId="signals"
+        pageContext="Signals sayfası — BTC/ETH/SOL/BNB sinyal taraması, RSI/EMA/MACD analizi"
       />
     </View>
   );
