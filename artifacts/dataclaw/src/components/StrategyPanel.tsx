@@ -157,9 +157,16 @@ function BacktestTab({ strategies, preselected }: { strategies: StrategyDef[]; p
     try {
       const r = await fetch('/api/strategy/backtest', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ strategyId, symbol, timeframe, limit }),
       });
+      if (r.status === 402) {
+        const d = await r.json().catch(() => ({}));
+        if (d?.requiresUpgrade) window.dispatchEvent(new CustomEvent('nexus:paywall', { detail: d }));
+        setError(d?.message || 'Plan upgrade required');
+        return;
+      }
       const data = await r.json() as { result?: BacktestResult; error?: string };
       if (data.error) { setError(data.error); return; }
       setResult(data.result ?? null);
@@ -390,12 +397,19 @@ function VibeAgentTab({ onSave }: { onSave: () => void }) {
     try {
       const r = await fetch('/api/strategy/vibe', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: userMsg,
           history: messages.map(m => ({ role: m.role, content: m.content })),
         }),
       });
+      if (r.status === 402) {
+        const d = await r.json().catch(() => ({}));
+        if (d?.requiresUpgrade) window.dispatchEvent(new CustomEvent('nexus:paywall', { detail: d }));
+        setMessages([...newMessages, { role: 'assistant', content: '⚠ ' + (d?.message || 'Plan upgrade required') }]);
+        return;
+      }
       const data = await r.json() as { reply: string; strategy?: StrategyDef; ready: boolean };
       setMessages([...newMessages, { role: 'assistant', content: data.reply, strategy: data.strategy ?? undefined }]);
     } finally {
@@ -405,11 +419,17 @@ function VibeAgentTab({ onSave }: { onSave: () => void }) {
   };
 
   const saveStrategy = async (strategy: StrategyDef) => {
-    await fetch('/api/strategy', {
+    const r = await fetch('/api/strategy', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(strategy),
     });
+    if (r.status === 402) {
+      const d = await r.json().catch(() => ({}));
+      if (d?.requiresUpgrade) window.dispatchEvent(new CustomEvent('nexus:paywall', { detail: d }));
+      return;
+    }
     setSavedStrategy(strategy);
     onSave();
   };

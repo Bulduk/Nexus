@@ -106,9 +106,16 @@ export default function PredictionPanel() {
     try {
       const r = await fetch("/api/prediction/interpret", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ markets: markets.slice(0, 10) }),
       });
+      if (r.status === 402) {
+        const d = await r.json().catch(() => ({}));
+        if (d?.requiresUpgrade) window.dispatchEvent(new CustomEvent("nexus:paywall", { detail: d }));
+        setInterpError(d?.message || "Plan upgrade required");
+        return;
+      }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d: InterpretResponse = await r.json();
       setInterpretation(d.interpretation);
