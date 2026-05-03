@@ -1,11 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --color-bg: #050505;
-  --color-surface: #0a0a0c;
-  --color-border: rgba(255, 255, 255, 0.07);
+  /* Atmospheric Glass — Nexus OS design tokens */
+  --color-bg: #0b1326;
+  --color-surface: #131b2e;
+  --color-surface-high: #1e2a40;
+  --color-glass: rgba(255, 255, 255, 0.07);
+  --color-glass-border: rgba(255, 255, 255, 0.10);
+  --color-border: rgba(255, 255, 255, 0.10);
   --color-accent: #00ffb2;
+  --color-accent-dim: rgba(0, 255, 178, 0.12);
   --color-danger: #ff4d6d;
+  --color-blue: #adc9eb;
+  --color-text: #dae2fd;
+  --color-muted: #8e9192;
+  --blur-glass: blur(16px) saturate(1.4);
+  --radius-card: 12px;
 }
 
 html,

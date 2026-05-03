@@ -3,12 +3,12 @@ import { clsx } from 'clsx';
 import { usePersistentStore } from '../../state/persistentStore';
 
 const NAV_ITEMS = [
-  { id: 'patrol', icon: TerminalSquare, label: 'Control', subtitle: 'Patron Chat' },
-  { id: 'signals', icon: Activity, label: 'Signals', subtitle: 'Live Heatmap' },
-  { id: 'agents', icon: BrainCircuit, label: 'Agents', subtitle: 'Deployment' },
-  { id: 'trading', icon: Network, label: 'Exec', subtitle: 'Exchanges' },
-  { id: 'portfolio', icon: Wallet, label: 'Sim', subtitle: 'Paper' },
-  { id: 'admin', icon: Settings, label: 'Vault', subtitle: 'Keys' },
+  { id: 'patrol', icon: TerminalSquare, label: 'Control', subtitle: 'AI Chat' },
+  { id: 'signals', icon: Activity, label: 'Signals', subtitle: 'Live Feed' },
+  { id: 'portfolio', icon: Wallet, label: 'Portfolio', subtitle: 'Risk & Exec' },
+  { id: 'agents', icon: BrainCircuit, label: 'Agents', subtitle: 'AI Team' },
+  { id: 'trading', icon: Network, label: 'Config', subtitle: 'Exchanges' },
+  { id: 'admin', icon: Settings, label: 'Admin', subtitle: 'Vault & Keys' },
 ];
 
 export function Sidebar({ currentTab, setTab }: { currentTab: string, setTab: (t: string) => void }) {
