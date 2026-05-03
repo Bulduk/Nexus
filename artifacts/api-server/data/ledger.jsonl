@@ -8,3 +8,5 @@
 {"id":"mop2u4i22","ts":1777770805322,"type":"kill","detail":"kill switch released"}
 {"id":"mop2vmi83","ts":1777770875312,"type":"kill","detail":"flatten-all: 1 positions force-closed (no fills sent — local clear only)"}
 {"id":"mop400oy1","ts":1777772759938,"type":"note","detail":"live trading ARMED"}
+{"id":"mopj5n5f1","ts":1777798216563,"type":"note","detail":"live trading disarmed"}
+{"id":"mopj5pst2","ts":1777798219997,"type":"note","detail":"live trading ARMED"}
