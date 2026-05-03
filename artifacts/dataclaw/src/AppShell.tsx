@@ -5,6 +5,7 @@ import { EnterpriseHeader } from "./components/layout/EnterpriseHeader";
 import { useTickers } from "./hooks/useTickers";
 import { usePendingCount } from "./hooks/usePendingCount";
 import ToastContainer from "./components/ToastContainer";
+import PaywallModal from "./components/PaywallModal";
 
 // ── Eager: default tab only — loaded with the initial bundle ──────────────
 import ControlPlane from "./components/ControlPlane";
@@ -168,6 +169,7 @@ export default function AppShell() {
 
       <MobileBottomNav currentTab={tab} setTab={setTab} badges={{ portfolio: pendingCount }} />
       <ToastContainer />
+      <PaywallModal onUpgrade={() => setTab("billing")} />
     </div>
   );
 }

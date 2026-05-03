@@ -11,6 +11,7 @@ import {
 } from "../lib/strategies";
 import { runBacktest } from "../lib/backtester";
 import { logger } from "../lib/logger";
+import { requirePlan } from "../middlewares/requirePlan";
 
 const router: IRouter = Router();
 const anthropic = new Anthropic();
@@ -20,8 +21,8 @@ router.get("/strategy", (_req, res) => {
   res.json({ strategies: getAllStrategies() });
 });
 
-// ── POST /strategy — create custom strategy ──────────────────────────────────
-router.post("/strategy", (req, res) => {
+// ── POST /strategy — create custom strategy (PRO) ────────────────────────────
+router.post("/strategy", requirePlan("PRO"), (req, res) => {
   const body = req.body as Partial<StrategyDef>;
   if (!body.id || !body.name || !body.type || !body.params) {
     res.status(400).json({ error: "id, name, type, params required" });
@@ -39,15 +40,15 @@ router.post("/strategy", (req, res) => {
   res.json({ strategy });
 });
 
-// ── DELETE /strategy/:id ──────────────────────────────────────────────────────
-router.delete("/strategy/:id", (req, res) => {
+// ── DELETE /strategy/:id (PRO) ────────────────────────────────────────────────
+router.delete("/strategy/:id", requirePlan("PRO"), (req, res) => {
   const ok = deleteStrategy(req.params["id"] ?? "");
   if (!ok) { res.status(404).json({ error: "Strategy not found or is builtin" }); return; }
   res.json({ ok: true });
 });
 
-// ── POST /strategy/backtest — run backtest ───────────────────────────────────
-router.post("/strategy/backtest", async (req, res) => {
+// ── POST /strategy/backtest — run backtest (PRO) ─────────────────────────────
+router.post("/strategy/backtest", requirePlan("PRO"), async (req, res) => {
   const { strategyId, symbol = "BTC/USDT", timeframe = "1h", limit = 500 } =
     req.body as { strategyId: string; symbol?: string; timeframe?: string; limit?: number };
 
@@ -69,8 +70,8 @@ router.post("/strategy/backtest", async (req, res) => {
   }
 });
 
-// ── POST /strategy/vibe — NLP → strategy via Claude ─────────────────────────
-router.post("/strategy/vibe", async (req, res) => {
+// ── POST /strategy/vibe — NLP → strategy via Claude (PRO) ───────────────────
+router.post("/strategy/vibe", requirePlan("PRO"), async (req, res) => {
   const { message, history = [] } = req.body as {
     message: string;
     history?: Array<{ role: "user" | "assistant"; content: string }>;

@@ -6,6 +6,7 @@ import { desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { fetchOhlcv, fetchOrderbook } from "../lib/exchange";
 import { factorize } from "../lib/indicators";
+import { requirePlan } from "../middlewares/requirePlan";
 
 const router: IRouter = Router();
 
@@ -59,7 +60,7 @@ async function enrichContext(
  * Body: { symbol, direction, context? }
  * Otomatik piyasa verisi çeker → 4 ajan paralel oy kullanır → konsensüs karar döner
  */
-router.post("/council/vote", async (req, res) => {
+router.post("/council/vote", requirePlan("ELITE"), async (req, res) => {
   const { symbol, direction, context = {} } = req.body ?? {};
 
   if (!symbol || !direction) {

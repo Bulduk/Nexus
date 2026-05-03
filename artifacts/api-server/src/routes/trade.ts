@@ -6,6 +6,7 @@ import {
   type LiveExchangeId,
 } from "../lib/exchange";
 import { logger } from "../lib/logger";
+import { requirePlan } from "../middlewares/requirePlan";
 
 const router: IRouter = Router();
 
@@ -53,7 +54,7 @@ router.get("/account/balance", async (req, res) => {
   }
 });
 
-router.post("/trade/order", async (req, res) => {
+router.post("/trade/order", requirePlan("PRO"), async (req, res) => {
   const {
     mode,
     symbol,
